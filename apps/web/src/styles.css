@@ -1,0 +1,141 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/plus-jakarta-sans';
+
+/* Dark mode follows the `.dark` class on <html> (set before first paint in index.html). */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * Design tokens. Components use the semantic names (bg, surface, ink, accent, owed, owe...),
+ * never raw colours, so light/dark and any future rebrand change here only.
+ *
+ * Money tone: green = you're owed, warm amber = you owe. No red for debt between friends;
+ * red (`danger`) is reserved for errors and destructive actions.
+ */
+:root {
+  --bg: #f7f6f3;
+  --surface: #ffffff;
+  --surface-2: #f1efea;
+  --border: #e6e3dc;
+  --ink: #1c1b19;
+  --ink-muted: #6b6760;
+  --ink-faint: #9a968f;
+
+  --accent: #0f766e;
+  --accent-hover: #0d6560;
+  --accent-ink: #ffffff;
+  --accent-soft: #e3f3f1;
+
+  --owed: #15803d;
+  --owed-soft: #e7f5ec;
+  --owe: #b45309;
+  --owe-soft: #fbf0e2;
+  --danger: #b42318;
+  --danger-soft: #fdecea;
+
+  --focus: #0f766e;
+  --shadow-card: 0 1px 2px rgb(28 27 25 / 0.04), 0 2px 8px rgb(28 27 25 / 0.04);
+  --shadow-pop: 0 8px 30px rgb(28 27 25 / 0.12);
+  color-scheme: light;
+}
+
+.dark {
+  --bg: #0f1113;
+  --surface: #171a1d;
+  --surface-2: #1f2327;
+  --border: #2a2f34;
+  --ink: #ecebe7;
+  --ink-muted: #a29e97;
+  --ink-faint: #6f6b65;
+
+  --accent: #2bb3a3;
+  --accent-hover: #3cc4b4;
+  --accent-ink: #06201d;
+  --accent-soft: #11302d;
+
+  --owed: #5bc98a;
+  --owed-soft: #12291c;
+  --owe: #f0a54a;
+  --owe-soft: #2e2212;
+  --danger: #f07a6e;
+  --danger-soft: #331715;
+
+  --focus: #2bb3a3;
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.3);
+  --shadow-pop: 0 8px 30px rgb(0 0 0 / 0.5);
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-border: var(--border);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-ink-faint: var(--ink-faint);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-soft: var(--accent-soft);
+  --color-owed: var(--owed);
+  --color-owed-soft: var(--owed-soft);
+  --color-owe: var(--owe);
+  --color-owe-soft: var(--owe-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-focus: var(--focus);
+
+  --font-sans: 'Plus Jakarta Sans Variable', ui-sans-serif, system-ui, sans-serif;
+
+  --radius-card: 16px;
+  --radius-control: 12px;
+
+  --shadow-card: var(--shadow-card);
+  --shadow-pop: var(--shadow-pop);
+
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    @apply bg-bg text-ink font-sans antialiased;
+  }
+  /* Visible focus for keyboard users only. */
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+}
+
+/* Money is always tabular so columns of amounts line up. */
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+}
+
+@utility pb-safe {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

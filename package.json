@@ -1,0 +1,28 @@
+{
+  "name": "settlekar",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "supabase/tests",
+    "apps/*"
+  ],
+  "scripts": {
+    "typecheck": "tsc -b",
+    "test": "vitest run",
+    "test:money": "vitest run --project money",
+    "test:db": "vitest run --project db",
+    "dev": "npm run dev -w @settlekar/web",
+    "build": "npm run build -w @settlekar/web"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
+    "@types/node": "^26.6.12",
+    "fast-check": "^5.0.1",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

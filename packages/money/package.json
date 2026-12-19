@@ -1,0 +1,9 @@
+{
+  "name": "@settlekar/money",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Pure money maths: apportionment, splits, balances, settlement suggestions, formatting. No React, no Supabase.",
+  "exports": { ".": "./src/index.ts" },
+  "sideEffects": false
+}

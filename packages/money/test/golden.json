@@ -1,0 +1,100 @@
+{
+  "$comment": "Human-reviewed vectors. Amounts are paise as strings. If a change alters any of these, a person must re-check it by hand before updating the file.",
+  "splits": [
+    {
+      "name": "₹100 equally among 3",
+      "total": "10000",
+      "seed": "golden-1",
+      "spec": { "method": "equal", "participants": ["vismay", "a", "b"] },
+      "expected": { "vismay": "3334", "a": "3333", "b": "3333" }
+    },
+    {
+      "name": "₹1 equally among 3 (stray paisa goes by seeded hash, not to the first person)",
+      "total": "100",
+      "seed": "golden-2",
+      "spec": { "method": "equal", "participants": ["vismay", "a", "b"] },
+      "expected": { "vismay": "33", "a": "33", "b": "34" }
+    },
+    {
+      "name": "₹999.99 at 33.34 / 33.33 / 33.33 percent",
+      "total": "99999",
+      "seed": "golden-3",
+      "spec": { "method": "percent", "bps": [{ "memberId": "vismay", "bps": "3334" }, { "memberId": "a", "bps": "3333" }, { "memberId": "b", "bps": "3333" }] },
+      "expected": { "vismay": "33339", "a": "33330", "b": "33330" }
+    },
+    {
+      "name": "₹800 equally among 4 (multi-payer example: shares only)",
+      "total": "80000",
+      "seed": "golden-4",
+      "spec": { "method": "equal", "participants": ["vismay", "a", "b", "c"] },
+      "expected": { "vismay": "20000", "a": "20000", "b": "20000", "c": "20000" }
+    },
+    {
+      "name": "₹1,000 in shares 2:1:1",
+      "total": "100000",
+      "seed": "golden-5",
+      "spec": { "method": "shares", "weights": [{ "memberId": "vismay", "weight": "2" }, { "memberId": "a", "weight": "1" }, { "memberId": "b", "weight": "1" }] },
+      "expected": { "vismay": "50000", "a": "25000", "b": "25000" }
+    },
+    {
+      "name": "Exact ₹700 / ₹300",
+      "total": "100000",
+      "seed": "golden-6",
+      "spec": { "method": "exact", "amounts": [{ "memberId": "vismay", "amount": "70000" }, { "memberId": "a", "amount": "30000" }] },
+      "expected": { "vismay": "70000", "a": "30000" }
+    },
+    {
+      "name": "Items + 5% GST proportional + ₹30 tip equal + ₹90 discount proportional",
+      "total": "88500",
+      "seed": "golden-7",
+      "spec": {
+        "method": "items",
+        "items": [
+          { "id": "pizza", "amount": "60000", "assignees": [{ "memberId": "vismay", "weight": "1" }, { "memberId": "a", "weight": "1" }] },
+          { "id": "coke", "amount": "10000", "assignees": [{ "memberId": "vismay", "weight": "1" }] },
+          { "id": "salad", "amount": "20000", "assignees": [{ "memberId": "b", "weight": "1" }] }
+        ],
+        "charges": [
+          { "id": "gst", "kind": "tax", "amount": "4500", "allocation": "proportional" },
+          { "id": "tip", "kind": "tip", "amount": "3000", "allocation": "equal" },
+          { "id": "off", "kind": "discount", "amount": "-9000", "allocation": "proportional" }
+        ]
+      },
+      "expected": { "vismay": "39000", "a": "29500", "b": "20000" }
+    }
+  ],
+  "ledgers": [
+    {
+      "name": "₹800 bill, Vismay paid ₹500, A paid ₹300, four share equally",
+      "expenses": [
+        {
+          "kind": "expense",
+          "status": "active",
+          "payers": [{ "memberId": "vismay", "amount": "50000" }, { "memberId": "a", "amount": "30000" }],
+          "participants": [{ "memberId": "vismay", "amount": "20000" }, { "memberId": "a", "amount": "20000" }, { "memberId": "b", "amount": "20000" }, { "memberId": "c", "amount": "20000" }]
+        }
+      ],
+      "settlements": [],
+      "expectedBalances": { "vismay": "30000", "a": "10000", "b": "-20000", "c": "-20000" },
+      "expectedSuggestions": [
+        { "from": "b", "to": "vismay", "amount": "20000" },
+        { "from": "c", "to": "a", "amount": "10000" },
+        { "from": "c", "to": "vismay", "amount": "10000" }
+      ]
+    },
+    {
+      "name": "A owes B ₹200; A pays ₹200 and B confirms; both land on 0",
+      "expenses": [
+        {
+          "kind": "expense",
+          "status": "active",
+          "payers": [{ "memberId": "b", "amount": "40000" }],
+          "participants": [{ "memberId": "a", "amount": "20000" }, { "memberId": "b", "amount": "20000" }]
+        }
+      ],
+      "settlements": [{ "from": "a", "to": "b", "amount": "20000", "status": "confirmed" }],
+      "expectedBalances": { "a": "0", "b": "0" },
+      "expectedSuggestions": []
+    }
+  ]
+}

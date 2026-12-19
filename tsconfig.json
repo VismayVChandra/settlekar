@@ -1,0 +1,4 @@
+{
+  "files": [],
+  "references": [{ "path": "packages/money" }, { "path": "supabase/tests" }, { "path": "apps/web" }]
+}
