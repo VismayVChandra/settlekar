@@ -2,5 +2,5 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": { "rootDir": "../..", "outDir": "dist", "types": ["node"] },
   "include": ["**/*.ts"],
-  "references": [{ "path": "../../packages/money" }]
+  "references": [{ "path": "../../packages/money" }, { "path": "../../packages/api" }]
 }

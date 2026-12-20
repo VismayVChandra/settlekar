@@ -1,0 +1,221 @@
+import type { PGlite, Transaction } from '@electric-sql/pglite';
+import { ApiError, decodeMoney, fromDbError, namedCall, runCommand } from '@settlekar/api';
+import localAuth from '../../../../../supabase/local/local-auth.sql?raw';
+import stub from '../../../../../supabase/local/supabase-stub.sql?raw';
+import type { Backend, Session } from './types';
+
+/**
+ * Local backend: a real Postgres (PGlite, WebAssembly) stored in this browser's IndexedDB,
+ * running the SAME migrations and the SAME command layer as production. Reads run as the
+ * `authenticated` role with the user's id as the JWT subject, so RLS is enforced exactly as it
+ * would be on Supabase.
+ */
+
+const migrations = import.meta.glob('../../../../../supabase/migrations/*.sql', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+
+const SESSION_KEY = 'sk-local-session';
+const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('settlekar-local') : null;
+const changeListeners = new Set<() => void>();
+const sessionListeners = new Set<(s: Session | null) => void>();
+
+function emitChange() {
+  changeListeners.forEach((f) => f());
+  channel?.postMessage('change');
+}
+channel?.addEventListener('message', (e) => {
+  if (e.data === 'change') changeListeners.forEach((f) => f());
+  if (e.data === 'session') void currentSession().then((s) => sessionListeners.forEach((f) => f(s)));
+});
+
+let dbPromise: Promise<PGlite> | null = null;
+
+function db(): Promise<PGlite> {
+  dbPromise ??= (async () => {
+    const { PGlite } = await import('@electric-sql/pglite');
+    const pg = await PGlite.create('idb://settlekar-local');
+    const bootstrapped = (await pg.query<{ ok: boolean }>(`select to_regnamespace('auth') is not null as ok`)).rows[0]!.ok;
+    if (!bootstrapped) await pg.exec(stub);
+    await pg.exec(localAuth);
+    const applied = new Set((await pg.query<{ name: string }>('select name from local_meta.migrations')).rows.map((r) => r.name));
+    for (const [path, sql] of Object.entries(migrations).sort(([a], [b]) => a.localeCompare(b))) {
+      const name = path.split('/').pop()!;
+      if (applied.has(name)) continue;
+      await pg.transaction(async (tx) => {
+        await tx.exec(sql);
+        await tx.query('insert into local_meta.migrations (name) values ($1)', [name]);
+      });
+    }
+    return pg;
+  })();
+  return dbPromise;
+}
+
+/** Run one statement as a Supabase role, inside a transaction so the role can't leak. */
+async function as<T>(role: 'authenticated' | 'service_role', sub: string | null, sql: string, params: unknown[] = []): Promise<T[]> {
+  const pg = await db();
+  return pg.transaction(async (tx: Transaction) => {
+    await tx.query(`select set_config('request.jwt.claim.sub', $1, true)`, [sub ?? '']);
+    await tx.exec(`set local role ${role}`);
+    return (await tx.query<T>(sql, params)).rows;
+  });
+}
+
+// ---------------------------------------------------------------------------------------------
+// Local accounts (PBKDF2 in the browser; nothing leaves this device)
+// ---------------------------------------------------------------------------------------------
+
+const ITERATIONS = 210_000;
+const hex = (b: ArrayBuffer | Uint8Array) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
+
+async function hashPassword(password: string, saltHex: string, iterations: number) {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
+  const salt = new Uint8Array(saltHex.match(/../g)!.map((h) => parseInt(h, 16)));
+  return hex(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations }, key, 256));
+}
+
+async function currentSession(): Promise<Session | null> {
+  const id = localStorage.getItem(SESSION_KEY);
+  if (!id) return null;
+  const pg = await db();
+  const r = (await pg.query<{ email: string; display_name: string }>(
+    `select a.email, p.display_name from local_auth.accounts a join public.profiles p on p.id = a.user_id where a.user_id = $1`, [id])).rows[0];
+  if (!r) {
+    localStorage.removeItem(SESSION_KEY);
+    return null;
+  }
+  return { userId: id, email: r.email, displayName: r.display_name };
+}
+
+async function setSession(userId: string | null) {
+  if (userId) localStorage.setItem(SESSION_KEY, userId);
+  else localStorage.removeItem(SESSION_KEY);
+  const s = await currentSession();
+  sessionListeners.forEach((f) => f(s));
+  channel?.postMessage('session');
+}
+
+async function requireUser(): Promise<string> {
+  const s = await currentSession();
+  if (!s) throw new ApiError('not_authenticated', 401, 'Please log in again');
+  return s.userId;
+}
+
+async function userExec(sql: string, params: unknown[]) {
+  try {
+    await as('authenticated', await requireUser(), sql, params);
+    emitChange();
+  } catch (e) {
+    throw fromDbError(e);
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+
+export const localBackend: Backend = {
+  kind: 'local',
+
+  auth: {
+    getSession: currentSession,
+    onChange(cb) {
+      sessionListeners.add(cb);
+      return () => sessionListeners.delete(cb);
+    },
+    async signUp({ email, password, displayName }) {
+      const pg = await db();
+      const normalized = email.trim().toLowerCase();
+      if ((await pg.query('select 1 from local_auth.accounts where email = $1', [normalized])).rows.length) {
+        throw new ApiError('email_taken', 409, 'An account with this email already exists on this device');
+      }
+      const salt = hex(crypto.getRandomValues(new Uint8Array(16)));
+      const hash = await hashPassword(password, salt, ITERATIONS);
+      const id = await pg.transaction(async (tx) => {
+        const u = (await tx.query<{ id: string }>(
+          `insert into auth.users (email, raw_user_meta_data) values ($1, jsonb_build_object('display_name', $2::text)) returning id`,
+          [normalized, displayName])).rows[0]!.id;
+        await tx.query(`insert into local_auth.accounts (user_id, email, salt, password_hash, iterations) values ($1, $2, $3, $4, $5)`,
+          [u, normalized, salt, hash, ITERATIONS]);
+        return u;
+      });
+      await setSession(id);
+      return { needsConfirmation: false };
+    },
+    async signIn({ email, password }) {
+      const pg = await db();
+      const row = (await pg.query<{ user_id: string; salt: string; password_hash: string; iterations: number }>(
+        'select user_id, salt, password_hash, iterations from local_auth.accounts where email = $1', [email.trim().toLowerCase()])).rows[0];
+      // Always hash, even for unknown emails, so timing doesn't reveal which emails exist.
+      const hash = await hashPassword(password, row?.salt ?? '00'.repeat(16), row?.iterations ?? ITERATIONS);
+      if (!row || hash !== row.password_hash) throw new ApiError('invalid_login', 401, 'Invalid login credentials');
+      await setSession(row.user_id);
+    },
+    signOut: () => setSession(null),
+    async resetPassword() {
+      throw new ApiError('not_available_locally', 400, 'Password reset needs email, which arrives with Supabase. Create a new local account instead.');
+    },
+    async updatePassword(password) {
+      const id = await requireUser();
+      const salt = hex(crypto.getRandomValues(new Uint8Array(16)));
+      const hash = await hashPassword(password, salt, ITERATIONS);
+      await (await db()).query('update local_auth.accounts set salt = $2, password_hash = $3, iterations = $4 where user_id = $1', [id, salt, hash, ITERATIONS]);
+    },
+    async localAccounts() {
+      const pg = await db();
+      return (await pg.query<{ userId: string; email: string; displayName: string }>(
+        `select a.user_id as "userId", a.email, p.display_name as "displayName"
+         from local_auth.accounts a join public.profiles p on p.id = a.user_id order by a.created_at`)).rows;
+    },
+    // Testing convenience: switch between this device's accounts without a password.
+    switchAccount: (userId) => setSession(userId),
+  },
+
+  async command(name, input) {
+    const actor = await requireUser();
+    const result = await runCommand(name, input, {
+      actor,
+      rpc: async (fn, args) => {
+        const { sql, params } = namedCall(fn, args);
+        return (await as<{ r: unknown }>('service_role', null, sql, params))[0]!.r;
+      },
+    });
+    emitChange();
+    return result;
+  },
+
+  async read(fn, args) {
+    const { sql, params } = namedCall(fn, args as Record<string, unknown>);
+    try {
+      const rows = await as<{ r: unknown }>('authenticated', await requireUser(), sql, params);
+      return decodeMoney(rows[0]!.r);
+    } catch (e) {
+      throw fromDbError(e);
+    }
+  },
+
+  writes: {
+    addComment: (expenseId, memberId, body) =>
+      userExec('insert into public.expense_comments (expense_id, member_id, body) values ($1, $2, $3)', [expenseId, memberId, body]),
+    deleteComment: (id) => userExec('delete from public.expense_comments where id = $1', [id]),
+    setReaction: (expenseId, memberId, emoji, on) =>
+      on
+        ? userExec('insert into public.expense_reactions (expense_id, member_id, emoji) values ($1, $2, $3) on conflict do nothing', [expenseId, memberId, emoji])
+        : userExec('delete from public.expense_reactions where expense_id = $1 and member_id = $2 and emoji = $3', [expenseId, memberId, emoji]),
+    raiseFlag: (expenseId, memberId, reason) =>
+      userExec('insert into public.expense_flags (expense_id, raised_by, reason) values ($1, $2, $3)', [expenseId, memberId, reason]),
+    markNotificationsRead: () =>
+      userExec(`update public.notifications set read_at = now() where read_at is null and user_id = (select auth.uid())`, []),
+    async updateProfile(v) {
+      const sets: string[] = [];
+      const params: unknown[] = [];
+      if (v.display_name !== undefined) sets.push(`display_name = $${params.push(v.display_name)}`);
+      if (v.upi_vpa !== undefined) sets.push(`upi_vpa = $${params.push(v.upi_vpa || null)}`);
+      if (!sets.length) return;
+      await userExec(`update public.profiles set ${sets.join(', ')} where id = (select auth.uid())`, params);
+      sessionListeners.forEach(async (f) => f(await currentSession()));
+    },
+  },
+
+  onDataChange(cb) {
+    changeListeners.add(cb);
+    return () => changeListeners.delete(cb);
+  },
+};

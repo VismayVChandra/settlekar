@@ -43,16 +43,23 @@ describe('schema hygiene', () => {
               has_function_privilege('service_role', p.oid, 'execute') as svc
        from pg_proc p join pg_namespace n on n.oid = p.pronamespace
        where n.nspname = 'public' and p.proname like 'rpc\\_%'`);
-    expect(rows.length).toBeGreaterThanOrEqual(11);
+    expect(rows.length).toBeGreaterThanOrEqual(16);
     for (const r of rows) expect({ fn: r.proname, anon: r.anon, auth: r.auth, svc: r.svc }).toEqual({ fn: r.proname, anon: false, auth: false, svc: true });
   });
 
-  it('no public function at all is executable by anon or authenticated', async () => {
-    const rows = await db.q<{ proname: string }>(superuser,
-      `select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-       where n.nspname = 'public'
-         and (has_function_privilege('anon', p.oid, 'execute') or has_function_privilege('authenticated', p.oid, 'execute'))`);
-    expect(rows).toEqual([]);
+  it('anon can execute no public function; signed-in users only the api_* read functions', async () => {
+    const rows = await db.q<{ proname: string; anon: boolean; auth: boolean; invoker: boolean }>(superuser,
+      `select p.proname, has_function_privilege('anon', p.oid, 'execute') as anon,
+              has_function_privilege('authenticated', p.oid, 'execute') as auth, not p.prosecdef as invoker
+       from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public'`);
+    expect(rows.filter((r) => r.anon).map((r) => r.proname)).toEqual([]);
+    const callable = rows.filter((r) => r.auth);
+    expect(callable.map((r) => r.proname).sort()).toEqual([
+      'api_expense', 'api_invitations', 'api_me', 'api_my_notifications', 'api_my_spaces',
+      'api_space', 'api_space_feed', 'api_space_settlements',
+    ]);
+    // Read functions must run as the caller so RLS applies; a security definer here would leak.
+    expect(callable.filter((r) => !r.invoker).map((r) => r.proname)).toEqual([]);
   });
 
   it('security definer functions all pin search_path', async () => {

@@ -1,0 +1,10 @@
+{
+  "name": "@settlekar/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Server-authoritative command layer: validates input, recomputes shares with @settlekar/money, calls the rpc_* write functions. Runs in the Edge Function (Supabase) and in the browser (local backend).",
+  "exports": { ".": "./src/index.ts" },
+  "sideEffects": false,
+  "dependencies": { "@settlekar/money": "*", "zod": "^4.6.7" }
+}

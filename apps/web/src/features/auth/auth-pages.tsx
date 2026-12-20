@@ -1,24 +1,27 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { CheckCircle2, MailCheck } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { CheckCircle2, HardDrive, MailCheck } from 'lucide-react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router';
 import { z } from 'zod';
 import { Button } from '@/components/ui/button';
 import { Field, Input } from '@/components/ui/field';
-import { supabase } from '@/lib/supabase';
+import { Avatar } from '@/components/ui/misc';
+import { backend } from '@/lib/backend';
+import { errorMessage } from '@/lib/data';
 import { useAuth } from './auth-provider';
 
 const email = z.string().trim().email('Enter a valid email address');
 const password = z.string().min(8, 'Use at least 8 characters');
+const isLocal = backend.kind === 'local';
 
-/** Map Supabase auth errors to plain language. Never reveal whether an email has an account. */
-function friendly(message: string): string {
-  if (/invalid login credentials/i.test(message)) return 'That email and password don’t match. Check them and try again.';
-  if (/email not confirmed/i.test(message)) return 'Please confirm your email first. Check your inbox for the link.';
-  if (/rate limit|too many/i.test(message)) return 'Too many attempts. Wait a minute and try again.';
-  if (/password/i.test(message)) return message;
-  return 'Something went wrong on our side. Your details are still here, so try again in a moment.';
+/** Never reveal whether an email has an account. */
+function friendly(e: unknown): string {
+  const msg = (e as { message?: string })?.message ?? '';
+  if (/invalid login credentials/i.test(msg)) return 'That email and password don’t match. Check them and try again.';
+  if (/email not confirmed/i.test(msg)) return 'Please confirm your email first. Check your inbox for the link.';
+  if (/rate limit|too many/i.test(msg)) return 'Too many attempts. Wait a minute and try again.';
+  return errorMessage(e);
 }
 
 function AuthFrame({ title, subtitle, children, footer }: { title: string; subtitle: string; children: ReactNode; footer?: ReactNode }) {
@@ -31,20 +34,26 @@ function AuthFrame({ title, subtitle, children, footer }: { title: string; subti
         </div>
         <h1 className="text-2xl font-extrabold tracking-tight">{title}</h1>
         <p className="mt-1.5 text-ink-muted">{subtitle}</p>
-        <div className="mt-7">{children}</div>
+        {isLocal && <LocalNotice />}
+        <div className="mt-6">{children}</div>
         {footer && <div className="mt-6 text-center text-sm text-ink-muted">{footer}</div>}
       </div>
     </div>
   );
 }
 
-function FormError({ message }: { message: string | null }) {
-  if (!message) return null;
+function LocalNotice() {
   return (
-    <p role="alert" className="rounded-control bg-danger-soft px-3.5 py-2.5 text-sm text-danger">
-      {message}
+    <p className="mt-4 flex gap-2 rounded-control bg-owe-soft px-3 py-2.5 text-[13px] leading-snug text-owe">
+      <HardDrive className="mt-0.5 size-4 shrink-0" aria-hidden />
+      <span><strong className="font-semibold">Local mode.</strong> Accounts and data are stored only in this browser. Create a few accounts to try it as different friends.</span>
     </p>
   );
+}
+
+export function FormError({ message }: { message: string | null }) {
+  if (!message) return null;
+  return <p role="alert" className="rounded-control bg-danger-soft px-3.5 py-2.5 text-sm text-danger">{message}</p>;
 }
 
 function Done({ icon: Icon, title, body }: { icon: typeof MailCheck; title: string; body: string }) {
@@ -57,10 +66,10 @@ function Done({ icon: Icon, title, body }: { icon: typeof MailCheck; title: stri
   );
 }
 
-/** Signed-in users (and preview mode) skip the auth screens. */
-function useRedirectIfSignedIn() {
-  const auth = useAuth();
-  return auth.status === 'signed-in' || auth.status === 'preview';
+/** After login, go back where the user was heading (e.g. an invite link). */
+function useAfterAuth() {
+  const location = useLocation();
+  return (location.state as { from?: string } | null)?.from ?? '/';
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -68,18 +77,21 @@ function useRedirectIfSignedIn() {
 const loginSchema = z.object({ email, password: z.string().min(1, 'Enter your password') });
 
 export function LoginPage() {
+  const auth = useAuth();
   const navigate = useNavigate();
-  const location = useLocation();
+  const after = useAfterAuth();
   const [error, setError] = useState<string | null>(null);
   const form = useForm({ resolver: zodResolver(loginSchema), defaultValues: { email: '', password: '' } });
-  if (useRedirectIfSignedIn()) return <Navigate to="/" replace />;
+  if (auth.status === 'signed-in') return <Navigate to={after} replace />;
 
   const onSubmit = form.handleSubmit(async (v) => {
     setError(null);
-    const { error } = await supabase!.auth.signInWithPassword(v);
-    if (error) return setError(friendly(error.message));
-    const from = (location.state as { from?: string } | null)?.from;
-    navigate(from ?? '/', { replace: true });
+    try {
+      await backend.auth.signIn(v);
+      navigate(after, { replace: true });
+    } catch (e) {
+      setError(friendly(e));
+    }
   });
 
   const errs = form.formState.errors;
@@ -87,7 +99,7 @@ export function LoginPage() {
     <AuthFrame
       title="Welcome back"
       subtitle="Log in to see who owes what."
-      footer={<>New here? <Link className="font-semibold text-accent hover:underline" to="/auth/register">Create an account</Link></>}
+      footer={<>New here? <Link className="font-semibold text-accent hover:underline" to="/auth/register" state={{ from: after }}>Create an account</Link></>}
     >
       <form onSubmit={onSubmit} className="space-y-4" noValidate>
         <FormError message={error} />
@@ -97,12 +109,48 @@ export function LoginPage() {
         <Field label="Password" error={errs.password?.message}>
           {(p) => <Input type="password" autoComplete="current-password" {...p} {...form.register('password')} />}
         </Field>
-        <div className="flex justify-end">
-          <Link to="/auth/reset" className="text-sm font-medium text-accent hover:underline">Forgot password?</Link>
-        </div>
+        {!isLocal && (
+          <div className="flex justify-end">
+            <Link to="/auth/reset" className="text-sm font-medium text-accent hover:underline">Forgot password?</Link>
+          </div>
+        )}
         <Button type="submit" block size="lg" loading={form.formState.isSubmitting}>Log in</Button>
       </form>
+      {isLocal && <LocalAccounts after={after} />}
     </AuthFrame>
+  );
+}
+
+/** Local testing aid: one tap to become any account created on this device. */
+function LocalAccounts({ after }: { after: string }) {
+  const navigate = useNavigate();
+  const [accounts, setAccounts] = useState<{ userId: string; email: string; displayName: string }[]>([]);
+  useEffect(() => {
+    void backend.auth.localAccounts?.().then(setAccounts);
+  }, []);
+  if (!accounts.length) return null;
+  return (
+    <div className="mt-8">
+      <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-ink-faint">Accounts on this device</p>
+      <div className="space-y-2">
+        {accounts.map((a) => (
+          <button
+            key={a.userId}
+            onClick={async () => {
+              await backend.auth.switchAccount?.(a.userId);
+              navigate(after, { replace: true });
+            }}
+            className="flex w-full items-center gap-3 rounded-control border border-border bg-surface px-3 py-2.5 text-left hover:bg-surface-2"
+          >
+            <Avatar name={a.displayName} size="sm" />
+            <span className="min-w-0">
+              <span className="block truncate text-sm font-semibold">{a.displayName}</span>
+              <span className="block truncate text-xs text-ink-muted">{a.email}</span>
+            </span>
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -113,20 +161,23 @@ const registerSchema = z.object({
 });
 
 export function RegisterPage() {
+  const auth = useAuth();
+  const navigate = useNavigate();
+  const after = useAfterAuth();
   const [error, setError] = useState<string | null>(null);
   const [sentTo, setSentTo] = useState<string | null>(null);
   const form = useForm({ resolver: zodResolver(registerSchema), defaultValues: { displayName: '', email: '', password: '' } });
-  if (useRedirectIfSignedIn()) return <Navigate to="/" replace />;
+  if (auth.status === 'signed-in' && !sentTo) return <Navigate to={after} replace />;
 
   const onSubmit = form.handleSubmit(async (v) => {
     setError(null);
-    const { error } = await supabase!.auth.signUp({
-      email: v.email,
-      password: v.password,
-      options: { data: { display_name: v.displayName }, emailRedirectTo: `${location.origin}/` },
-    });
-    if (error) return setError(friendly(error.message));
-    setSentTo(v.email);
+    try {
+      const { needsConfirmation } = await backend.auth.signUp(v);
+      if (needsConfirmation) setSentTo(v.email);
+      else navigate(after, { replace: true });
+    } catch (e) {
+      setError(friendly(e));
+    }
   });
 
   const errs = form.formState.errors;
@@ -134,7 +185,7 @@ export function RegisterPage() {
     <AuthFrame
       title="Create your account"
       subtitle="Split bills with friends and keep track of your own money."
-      footer={<>Already have an account? <Link className="font-semibold text-accent hover:underline" to="/auth/login">Log in</Link></>}
+      footer={<>Already have an account? <Link className="font-semibold text-accent hover:underline" to="/auth/login" state={{ from: after }}>Log in</Link></>}
     >
       {sentTo ? (
         <Done icon={MailCheck} title="Check your email" body={`We sent a confirmation link to ${sentTo}. Open it to finish signing up.`} />
@@ -161,14 +212,15 @@ export function ResetPasswordPage() {
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const form = useForm({ resolver: zodResolver(z.object({ email })), defaultValues: { email: '' } });
-  if (!supabase) return <Navigate to="/" replace />; // preview mode has no auth backend
 
   const onSubmit = form.handleSubmit(async (v) => {
     setError(null);
-    const { error } = await supabase!.auth.resetPasswordForEmail(v.email, { redirectTo: `${location.origin}/auth/update-password` });
-    // Same response whether or not the email exists, so accounts can't be discovered.
-    if (error && /rate limit|too many/i.test(error.message)) return setError(friendly(error.message));
-    setSent(true);
+    try {
+      await backend.auth.resetPassword(v.email);
+      setSent(true); // same response whether or not the email exists
+    } catch (e) {
+      setError(friendly(e));
+    }
   });
 
   return (
@@ -201,14 +253,16 @@ export function UpdatePasswordPage() {
     message: 'Passwords don’t match',
   });
   const form = useForm({ resolver: zodResolver(schema), defaultValues: { password: '', confirm: '' } });
-  if (!supabase) return <Navigate to="/" replace />;
 
   const onSubmit = form.handleSubmit(async (v) => {
     setError(null);
-    const { error } = await supabase!.auth.updateUser({ password: v.password });
-    if (error) return setError(friendly(error.message));
-    setDone(true);
-    setTimeout(() => navigate('/', { replace: true }), 1200);
+    try {
+      await backend.auth.updatePassword(v.password);
+      setDone(true);
+      setTimeout(() => navigate('/', { replace: true }), 1200);
+    } catch (e) {
+      setError(friendly(e));
+    }
   });
 
   const errs = form.formState.errors;

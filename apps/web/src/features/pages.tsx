@@ -1,14 +1,19 @@
-import { Bell, Compass, Construction, PiggyBank, Plus, Target, Users, Wallet } from 'lucide-react';
+import { Compass, Construction, PiggyBank, Target, Wallet } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { EmptyState, PageHeader } from '@/components/ui/misc';
 import { Money } from '@/components/ui/money';
+import { useRead } from '@/lib/data';
 
-// Module home screens. They show honest empty states until Phases 3–4 connect real data.
+// Module home screens. My Money's personal side and Goals arrive in Phase 4.
 
 export function MoneyHome() {
+  // Receivable and payable are gross across spaces: they're owed by different people.
+  const spaces = useRead('api_my_spaces', {}).data ?? [];
+  const owed = spaces.reduce((a, x) => a + (x.my_balance_minor > 0n ? x.my_balance_minor : 0n), 0n);
+  const owe = spaces.reduce((a, x) => a + (x.my_balance_minor < 0n ? -x.my_balance_minor : 0n), 0n);
   return (
     <>
       <PageHeader title="My Money" subtitle="What you have, what you’re owed, and where it went." />
@@ -26,8 +31,8 @@ export function MoneyHome() {
         </CardBody>
       </Card>
       <div className="mt-4 grid gap-4 sm:grid-cols-2">
-        <StatCard title="You’re owed" tone="owed" />
-        <StatCard title="You owe" tone="owe" />
+        <StatCard title="You’re owed" tone="owed" minor={owed} />
+        <StatCard title="You owe" tone="owe" minor={owe} />
       </div>
       <Card className="mt-4">
         <CardHeader title="Recent activity" />
@@ -37,43 +42,15 @@ export function MoneyHome() {
   );
 }
 
-function StatCard({ title, tone }: { title: string; tone: 'owed' | 'owe' }) {
+function StatCard({ title, tone, minor }: { title: string; tone: 'owed' | 'owe'; minor: bigint }) {
   return (
     <Card>
       <CardBody>
         <p className="text-sm font-medium text-ink-muted">{title}</p>
-        <Money minor={0n} className={tone === 'owed' ? 'mt-1 block text-2xl font-bold text-owed' : 'mt-1 block text-2xl font-bold text-owe'} />
+        <Money minor={minor} className={tone === 'owed' ? 'mt-1 block text-2xl font-bold text-owed' : 'mt-1 block text-2xl font-bold text-owe'} />
         <p className="mt-1 text-xs text-ink-faint">Across all your spaces</p>
       </CardBody>
     </Card>
-  );
-}
-
-export function SpacesHome() {
-  return (
-    <>
-      <PageHeader
-        title="Shared Spaces"
-        subtitle="Trips, flats, hostels, outings: one place per group."
-        action={
-          <Button asChild size="sm" className="hidden sm:inline-flex">
-            <Link to="/spaces/new"><Plus className="size-4" aria-hidden /> New space</Link>
-          </Button>
-        }
-      />
-      <Card>
-        <EmptyState
-          icon={Users}
-          title="No spaces yet"
-          body="Create a space for your friends or your next trip, then invite them with a code or a link. Friends without an account can be added by name."
-          action={
-            <Button asChild>
-              <Link to="/spaces/new"><Plus className="size-4" aria-hidden /> Create a space</Link>
-            </Button>
-          }
-        />
-      </Card>
-    </>
   );
 }
 
@@ -92,17 +69,6 @@ export function GoalsHome() {
             </Button>
           }
         />
-      </Card>
-    </>
-  );
-}
-
-export function NotificationsPage() {
-  return (
-    <>
-      <PageHeader title="Notifications" />
-      <Card>
-        <EmptyState icon={Bell} title="You’re all caught up" body="We’ll let you know when friends add expenses or confirm payments." />
       </Card>
     </>
   );

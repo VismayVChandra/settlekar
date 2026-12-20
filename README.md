@@ -3,10 +3,18 @@
 A money companion for people who split life with friends: personal tracking, Shared Spaces and goals.
 The final product name is still open; `SettleKar` is the working name and the code uses `@settlekar/*` packages, so a rename is a find-and-replace.
 
-**Status: Phase 2 (design system + shell).** Phase 1 delivered the calculation engine and the database
-(schema, invariants, Row Level Security, transactional write functions), all tested. Phase 2 adds the
-web app: design tokens, UI primitives, navigation, auth screens, light/dark themes. Screens show empty
-states until Phase 3 connects real data.
+**Status: Phase 3 (Shared Spaces) done, running in local mode.** Phase 1: calculation engine and
+database. Phase 2: design system and app shell. Phase 3: spaces, invites (code and link), friends added
+by name and claimed later, expenses with equal/exact/percent/shares splits and multiple payers,
+edit history, delete/restore, comments, flags, balances, suggested payments with UPI deep links, and the
+pending → confirmed/disputed payment lifecycle, plus notifications.
+
+**Local mode** (no Supabase keys): a real Postgres (PGlite) runs in the browser with the same migrations
+and the same command layer production will use, so RLS and every money rule are enforced for real. Data
+stays in that browser. See [supabase/local/TEST_ACCOUNTS.md](supabase/local/TEST_ACCOUNTS.md).
+
+**Not yet done:** connecting a real Supabase project, and deploying/testing the Edge Function
+(`supabase/functions/api`), which is written but unverified.
 
 ## Run the app
 
@@ -15,8 +23,8 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173. Without Supabase keys the app runs in **preview mode**: you can browse every
-screen, but nothing is saved and login is skipped. The design-system gallery is at
+Open http://localhost:5173. Without Supabase keys the app runs in **local mode**: create an account, then
+create more from Settings → "Test as a friend" to play several people. The design-system gallery is at
 http://localhost:5173/dev/ui (development only).
 
 To sign in for real, copy `apps/web/.env.example` to `apps/web/.env.local` and fill in your project's URL

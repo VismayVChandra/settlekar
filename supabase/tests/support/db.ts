@@ -1,4 +1,4 @@
-import { PGlite } from '@electric-sql/pglite';
+﻿import { PGlite } from '@electric-sql/pglite';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -27,7 +27,7 @@ export class TestDb {
 
   static async create(): Promise<TestDb> {
     const pg = new PGlite();
-    await pg.exec(readFileSync(join(here, 'supabase-stub.sql'), 'utf8'));
+    await pg.exec(readFileSync(join(here, '../../local/supabase-stub.sql'), 'utf8'));
     for (const f of migrationFiles()) {
       try {
         await pg.exec(readFileSync(join(migrationsDir, f), 'utf8'));

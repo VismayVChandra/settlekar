@@ -4,5 +4,8 @@
   "private": true,
   "type": "module",
   "description": "Migration, invariant and RLS tests, run against in-process Postgres (PGlite). No Docker needed.",
-  "dependencies": { "@settlekar/money": "*" }
+  "dependencies": {
+    "@settlekar/api": "*",
+    "@settlekar/money": "*"
+  }
 }

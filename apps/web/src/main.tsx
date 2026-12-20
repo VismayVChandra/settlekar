@@ -6,7 +6,15 @@ import { HomeRedirect, RequireAuth } from '@/app/app-shell';
 import { AuthProvider } from '@/features/auth/auth-provider';
 import { LoginPage, RegisterPage, ResetPasswordPage, UpdatePasswordPage } from '@/features/auth/auth-pages';
 import { UiGallery } from '@/features/dev/ui-gallery';
-import { ComingSoon, GoalsHome, MoneyHome, NotFound, NotificationsPage, SpacesHome } from '@/features/pages';
+import { NotificationsPage } from '@/features/notifications-page';
+import { ComingSoon, GoalsHome, MoneyHome, NotFound } from '@/features/pages';
+import { BalancesTab } from '@/features/spaces/balances-tab';
+import { ExpenseDetailPage } from '@/features/spaces/expense-detail';
+import { ExpenseFormPage } from '@/features/spaces/expense-form';
+import { FeedTab } from '@/features/spaces/feed-tab';
+import { MembersTab } from '@/features/spaces/members-tab';
+import { SpaceLayout } from '@/features/spaces/space-layout';
+import { JoinPage, NewSpacePage, SpacesHome } from '@/features/spaces/spaces-pages';
 import { SettingsPage } from '@/features/settings/settings-page';
 import { ThemeProvider } from '@/lib/theme';
 import './styles.css';
@@ -30,8 +38,8 @@ const router = createBrowserRouter([
     element: <RequireAuth />,
     children: [
       { index: true, element: <HomeRedirect /> },
-      { path: 'join', element: soon('Join a space', 'Phase 3') },
-      { path: 'join/:token', element: soon('Join a space', 'Phase 3') },
+      { path: 'join', element: <JoinPage /> },
+      { path: 'join/:token', element: <JoinPage /> },
 
       { path: 'money', element: <MoneyHome /> },
       { path: 'money/transactions', element: soon('Transactions', 'Phase 4') },
@@ -39,9 +47,28 @@ const router = createBrowserRouter([
       { path: 'money/analytics', element: soon('Analytics', 'Phase 5') },
 
       { path: 'spaces', element: <SpacesHome /> },
-      { path: 'spaces/new', element: soon('New space', 'Phase 3') },
-      { path: 'spaces/:id', element: soon('Space', 'Phase 3') },
-      { path: 'spaces/:id/*', element: soon('Space', 'Phase 3') },
+      { path: 'spaces/new', element: <NewSpacePage /> },
+      {
+        path: 'spaces/:id',
+        element: <SpaceLayout />,
+        children: [
+          { index: true, element: <FeedTab /> },
+          { path: 'balances', element: <BalancesTab /> },
+          { path: 'settlements', element: <BalancesTab /> },
+          { path: 'members', element: <MembersTab /> },
+        ],
+      },
+      // Full-width screens inside a space (no tab bar), still with the space loaded.
+      {
+        path: 'spaces/:id',
+        element: <SpaceLayout bare />,
+        children: [
+          { path: 'add', element: <ExpenseFormPage /> },
+          { path: 'expenses/:eid', element: <ExpenseDetailPage /> },
+          { path: 'expenses/:eid/edit', element: <ExpenseFormPage /> },
+          { path: '*', element: soon('Space', 'a later phase') },
+        ],
+      },
 
       { path: 'goals', element: <GoalsHome /> },
       { path: 'goals/*', element: soon('Goals', 'Phase 4') },

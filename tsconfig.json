@@ -1,4 +1,9 @@
 {
   "files": [],
-  "references": [{ "path": "packages/money" }, { "path": "supabase/tests" }, { "path": "apps/web" }]
+  "references": [
+    { "path": "packages/money" },
+    { "path": "packages/api" },
+    { "path": "supabase/tests" },
+    { "path": "apps/web" }
+  ]
 }

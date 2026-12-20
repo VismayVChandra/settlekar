@@ -3,6 +3,8 @@ import { useEffect, useState } from 'react';
 import { Link, NavLink, Navigate, Outlet, useLocation } from 'react-router';
 import { Avatar } from '@/components/ui/misc';
 import { useAuth } from '@/features/auth/auth-provider';
+import { backend } from '@/lib/backend';
+import { useLiveRefetch, useRead } from '@/lib/data';
 import { cn } from '@/lib/cn';
 import { QuickAddSheet } from './quick-add';
 
@@ -41,7 +43,10 @@ function AppShell() {
   const auth = useAuth();
   const location = useLocation();
   const [quickAdd, setQuickAdd] = useState(false);
-  const name = auth.status === 'signed-in' || auth.status === 'preview' ? auth.displayName : '';
+  useLiveRefetch();
+  const me = useRead('api_me', {});
+  const name = me.data?.display_name ?? (auth.status === 'signed-in' ? auth.displayName : '');
+  const unread = me.data?.unread_notifications ?? 0;
 
   useEffect(() => {
     const m = MODULES.find((x) => location.pathname.startsWith(x.to));
@@ -66,7 +71,7 @@ function AppShell() {
           {MODULES.map((m) => <SideLink key={m.to} {...m} />)}
         </nav>
         <div className="mt-auto space-y-1 border-t border-border pt-3">
-          <SideLink to="/notifications" label="Notifications" icon={Bell} />
+          <SideLink to="/notifications" label="Notifications" icon={Bell} badge={unread} />
           <SideLink to="/settings" label="Settings" icon={Settings} />
           <div className="mt-2 flex items-center gap-3 px-3 py-2">
             <Avatar name={name} size="sm" />
@@ -83,8 +88,9 @@ function AppShell() {
             <span className="font-extrabold tracking-tight">SettleKar</span>
           </Link>
           <div className="flex items-center gap-1">
-            <Link to="/notifications" aria-label="Notifications" className="rounded-full p-2.5 text-ink-muted hover:bg-surface-2 hover:text-ink">
+            <Link to="/notifications" aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'} className="relative rounded-full p-2.5 text-ink-muted hover:bg-surface-2 hover:text-ink">
               <Bell className="size-5" />
+              {unread > 0 && <span className="absolute right-2 top-2 size-2 rounded-full bg-accent ring-2 ring-bg" aria-hidden />}
             </Link>
             <Link to="/settings" aria-label="Settings and profile" className="p-1">
               <Avatar name={name} size="sm" />
@@ -92,7 +98,7 @@ function AppShell() {
           </div>
         </header>
 
-        {auth.status === 'preview' && <PreviewBanner />}
+        {backend.kind === 'local' && <LocalBanner />}
 
         <main className="mx-auto w-full max-w-3xl px-4 pb-28 pt-5 md:px-8 md:pb-12 md:pt-8">
           <Outlet />
@@ -123,7 +129,7 @@ function AppShell() {
   );
 }
 
-function SideLink({ to, label, icon: Icon }: { to: string; label: string; icon: LucideIcon }) {
+function SideLink({ to, label, icon: Icon, badge = 0 }: { to: string; label: string; icon: LucideIcon; badge?: number }) {
   return (
     <NavLink
       to={to}
@@ -136,6 +142,7 @@ function SideLink({ to, label, icon: Icon }: { to: string; label: string; icon: 
     >
       <Icon className="size-5" aria-hidden />
       {label}
+      {badge > 0 && <span className="ml-auto rounded-full bg-accent px-1.5 text-xs font-bold text-accent-ink tabular">{badge > 99 ? '99+' : badge}</span>}
     </NavLink>
   );
 }
@@ -154,11 +161,10 @@ function TabLink({ to, label, icon: Icon }: { to: string; label: string; icon: L
   );
 }
 
-function PreviewBanner() {
+function LocalBanner() {
   return (
-    <div className="border-b border-owe/20 bg-owe-soft px-4 py-2 text-center text-[13px] text-owe">
-      <strong className="font-semibold">Preview mode.</strong> No Supabase project is connected, so nothing is saved. Add your keys to{' '}
-      <code className="rounded bg-surface/60 px-1">apps/web/.env.local</code> to sign in for real.
+    <div className="border-b border-owe/20 bg-owe-soft px-4 py-1.5 text-center text-[12px] text-owe">
+      <strong className="font-semibold">Local mode:</strong> data lives only in this browser. Switch accounts in Settings to act as a friend.
     </div>
   );
 }
