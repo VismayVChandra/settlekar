@@ -32,6 +32,15 @@ export const spendDecisionPayload = (v: SpendDecisionInput) => ({
   category_id: v.categoryId ?? null,
 });
 
+/** JSON payload for user_wishlist_resolve; money as strings. */
+export const wishlistResolvePayload = (v: { itemId: string; action: string; amount?: bigint; categoryId?: string | null; clientRequestId: string }) => ({
+  item_id: v.itemId,
+  action: v.action,
+  amount_minor: v.amount !== undefined ? v.amount.toString() : null,
+  category_id: v.categoryId ?? null,
+  client_request_id: v.clientRequestId,
+});
+
 export interface Session {
   userId: string;
   email: string;
@@ -83,6 +92,13 @@ export interface Backend {
     contribute(goalId: string, amount: bigint, clientRequestId: string): Promise<void>;
     /** Spend With Purpose: the decision, any goal contribution and any expense, in one transaction. */
     spendDecision(v: SpendDecisionInput): Promise<void>;
+
+    // Phase 6
+    addWishlistItem(v: { name: string; estPrice: bigint | null; coolingDays: number; description?: string | null }): Promise<void>;
+    /** Buy (records an expense), turn into a goal (returns the goal id), or drop. One transaction. */
+    resolveWishlist(v: { itemId: string; action: 'buy' | 'goal' | 'drop'; amount?: bigint; categoryId?: string | null; clientRequestId: string }): Promise<string>;
+    startChallenge(v: { template: 'no_spend_days' | 'category_cap' | 'save_amount'; params: Record<string, unknown>; startsOn: string; endsOn: string }): Promise<void>;
+    abandonChallenge(id: string): Promise<void>;
   };
 
   /** Fires when data may have changed (another tab, another user, realtime). Treated as a hint. */

@@ -8,7 +8,9 @@ import { LoginPage, RegisterPage, ResetPasswordPage, UpdatePasswordPage } from '
 import { UiGallery } from '@/features/dev/ui-gallery';
 import { NotificationsPage } from '@/features/notifications-page';
 import { GoalDetailPage, GoalsHome, NewGoalPage } from '@/features/goals/goals-pages';
+import { ChallengesPage } from '@/features/goals/challenges-page';
 import { SpendWithPurposePage } from '@/features/goals/spend-with-purpose';
+import { WishlistPage } from '@/features/goals/wishlist-page';
 import { AnalyticsPage } from '@/features/money/analytics-page';
 import { AddMoneyPage, MoneyHome, TransactionsPage } from '@/features/money/money-pages';
 import { ComingSoon, NotFound } from '@/features/pages';
@@ -78,8 +80,8 @@ const router = createBrowserRouter([
 
       { path: 'goals', element: <GoalsHome /> },
       { path: 'goals/new', element: <NewGoalPage /> },
-      { path: 'goals/wishlist', element: soon('Wishlist', 'Phase 6') },
-      { path: 'goals/challenges', element: soon('Challenges', 'Phase 6') },
+      { path: 'goals/wishlist', element: <WishlistPage /> },
+      { path: 'goals/challenges', element: <ChallengesPage /> },
       { path: 'goals/spend-with-purpose', element: <SpendWithPurposePage /> },
       { path: 'goals/:gid', element: <GoalDetailPage /> },
 

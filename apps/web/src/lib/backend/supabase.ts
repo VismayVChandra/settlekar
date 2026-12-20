@@ -1,6 +1,6 @@
 import { ApiError, decodeMoney } from '@settlekar/api';
 import type { SupabaseClient, User } from '@supabase/supabase-js';
-import { spendDecisionPayload, type Backend, type Session } from './types';
+import { spendDecisionPayload, wishlistResolvePayload, type Backend, type Session } from './types';
 
 /**
  * Supabase backend. NOT YET EXERCISED against a real project: it is written to the same
@@ -132,6 +132,28 @@ export function supabaseBackend(sb: SupabaseClient): Backend {
       },
       async spendDecision(v) {
         check((await sb.rpc('user_spend_decision', { p: spendDecisionPayload(v) })).error);
+      },
+      async addWishlistItem(v) {
+        const { data } = await sb.auth.getUser();
+        if (!data.user) throw new ApiError('not_authenticated', 401);
+        const ends = new Date(Date.now() + v.coolingDays * 86_400_000).toISOString();
+        check((await sb.from('wishlist_items').insert({
+          user_id: data.user.id, name: v.name, est_price_minor: v.estPrice === null ? null : v.estPrice.toString(),
+          description: v.description ?? null, cooling_off_ends_at: ends,
+        })).error);
+      },
+      async resolveWishlist(v) {
+        const r = await sb.rpc('user_wishlist_resolve', { p: wishlistResolvePayload(v) });
+        check(r.error);
+        return r.data as string;
+      },
+      async startChallenge(v) {
+        const { data } = await sb.auth.getUser();
+        if (!data.user) throw new ApiError('not_authenticated', 401);
+        check((await sb.from('personal_challenges').insert({ user_id: data.user.id, template: v.template, params: v.params, starts_on: v.startsOn, ends_on: v.endsOn })).error);
+      },
+      async abandonChallenge(id) {
+        check((await sb.from('personal_challenges').update({ status: 'abandoned' }).eq('id', id)).error);
       },
     },
 

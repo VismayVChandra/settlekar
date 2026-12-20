@@ -1,6 +1,6 @@
 import type { Goal } from '@settlekar/api';
 import { formatMinor, parseAmount } from '@settlekar/money';
-import { Archive, ArrowLeft, Hourglass, Minus, PartyPopper, PiggyBank, Plus, Target } from 'lucide-react';
+import { Archive, ArrowLeft, Gift, Hourglass, Minus, PartyPopper, PiggyBank, Plus, Target, Trophy } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { Button } from '@/components/ui/button';
@@ -49,10 +49,18 @@ export function GoalsHome() {
         subtitle={active.length ? <>You’ve set aside <Money minor={totalSaved} className="font-semibold text-ink" /> so far.</> : 'Save for the things that matter to you.'}
         action={active.length ? <Button asChild size="sm"><Link to="/goals/new"><Plus className="size-4" aria-hidden /> New goal</Link></Button> : undefined}
       />
-      <Link to="/goals/spend-with-purpose" className="mb-4 flex items-center gap-3 rounded-card border border-dashed border-accent/40 bg-accent-soft/40 p-4 transition-colors hover:bg-accent-soft">
-        <Hourglass className="size-5 text-accent" aria-hidden />
-        <span className="flex-1 text-sm"><span className="font-semibold">About to buy something?</span> <span className="text-ink-muted">Take a five-second pause first.</span></span>
-      </Link>
+      {/* the three Phase 5–6 tools sit together above the goals */}
+      <div className="mb-4 grid grid-cols-3 gap-2">
+        {[
+          { to: '/goals/spend-with-purpose', icon: Hourglass, label: 'Before you spend' },
+          { to: '/goals/wishlist', icon: Gift, label: 'Wishlist' },
+          { to: '/goals/challenges', icon: Trophy, label: 'Challenges' },
+        ].map((x) => (
+          <Link key={x.to} to={x.to} className="flex flex-col items-center gap-1.5 rounded-card border border-border bg-surface p-3 text-center text-xs font-semibold transition-colors hover:border-accent/40 hover:bg-accent-soft/40">
+            <x.icon className="size-5 text-accent" aria-hidden /> {x.label}
+          </Link>
+        ))}
+      </div>
       {goals.isPending ? (
         <Skeleton className="h-24 rounded-card" />
       ) : active.length === 0 ? (

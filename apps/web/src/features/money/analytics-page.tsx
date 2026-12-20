@@ -8,6 +8,7 @@ import { EmptyState, PageHeader, Skeleton } from '@/components/ui/misc';
 import { Money } from '@/components/ui/money';
 import { cn } from '@/lib/cn';
 import { useRead } from '@/lib/data';
+import { IntentCard } from './intent-card';
 
 const TZ = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const RANGES = [3, 6, 12] as const;
@@ -67,6 +68,7 @@ export function AnalyticsPage() {
           </Card>
         </>
       )}
+      <IntentCard />
     </>
   );
 }

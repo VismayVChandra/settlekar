@@ -3,7 +3,13 @@
 A money companion for people who split life with friends: personal tracking, Shared Spaces and goals.
 The final product name is still open; `SettleKar` is the working name and the code uses `@settlekar/*` packages, so a rename is a find-and-replace.
 
-**Status: Phase 5 done, running in local mode.** Phase 5 added trips (destination, dates, budget,
+**Status: Phase 6 done, running in local mode.** Phase 6 added a wishlist with a cooling-off period
+(then buy it, save for it, or let it go), intent insights on the Trends page, and challenges (no-spend
+days, keep a category under an amount, save an amount) whose progress is always derived from real
+data. Local mode now runs its database in a shared worker, so several open tabs can't overwrite each
+other's data.
+
+**Phase 5.** Phase 5 added trips (destination, dates, budget,
 a trip dashboard with spend per day, by category and per person), item-wise bills with tax, service,
 tip and discount, Spend With Purpose ("before you spend…": spend, save it, save part, or skip), and a
 Trends page. Receipts are deferred until Supabase Storage is connected.

@@ -1,17 +1,14 @@
-import type { PGlite, Transaction } from '@electric-sql/pglite';
+import type { PGliteInterface, Transaction } from '@electric-sql/pglite';
 import { ApiError, decodeMoney, fromDbError, namedCall, runCommand } from '@settlekar/api';
-import localAuth from '../../../../../supabase/local/local-auth.sql?raw';
-import stub from '../../../../../supabase/local/supabase-stub.sql?raw';
-import { spendDecisionPayload, type Backend, type Session } from './types';
+import { spendDecisionPayload, wishlistResolvePayload, type Backend, type Session } from './types';
 
 /**
- * Local backend: a real Postgres (PGlite, WebAssembly) stored in this browser's IndexedDB,
+ * Local backend: a real Postgres (PGlite, WebAssembly) stored in this browser's IndexedDB, shared
+ * safely across tabs through a single worker-owned instance,
  * running the SAME migrations and the SAME command layer as production. Reads run as the
  * `authenticated` role with the user's id as the JWT subject, so RLS is enforced exactly as it
  * would be on Supabase.
  */
-
-const migrations = import.meta.glob('../../../../../supabase/migrations/*.sql', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
 
 const SESSION_KEY = 'sk-local-session';
 const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('settlekar-local') : null;
@@ -24,28 +21,23 @@ function emitChange() {
 }
 channel?.addEventListener('message', (e) => {
   if (e.data === 'change') changeListeners.forEach((f) => f());
+  if (e.data === 'session') sessionCache = null;
   if (e.data === 'session') void currentSession().then((s) => sessionListeners.forEach((f) => f(s)));
 });
 
-let dbPromise: Promise<PGlite> | null = null;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function db(): Promise<PGlite> {
+type Db = PGliteInterface;
+let dbPromise: Promise<Db> | null = null;
+
+/**
+ * One database for the whole browser: the worker elects a leader tab that owns it, and every tab
+ * (or script) connects through PGliteWorker. Migrations run once, inside the worker.
+ */
+function db(): Promise<Db> {
   dbPromise ??= (async () => {
-    const { PGlite } = await import('@electric-sql/pglite');
-    const pg = await PGlite.create('idb://settlekar-local');
-    const bootstrapped = (await pg.query<{ ok: boolean }>(`select to_regnamespace('auth') is not null as ok`)).rows[0]!.ok;
-    if (!bootstrapped) await pg.exec(stub);
-    await pg.exec(localAuth);
-    const applied = new Set((await pg.query<{ name: string }>('select name from local_meta.migrations')).rows.map((r) => r.name));
-    for (const [path, sql] of Object.entries(migrations).sort(([a], [b]) => a.localeCompare(b))) {
-      const name = path.split('/').pop()!;
-      if (applied.has(name)) continue;
-      await pg.transaction(async (tx) => {
-        await tx.exec(sql);
-        await tx.query('insert into local_meta.migrations (name) values ($1)', [name]);
-      });
-    }
-    return pg;
+    const { PGliteWorker } = await import('@electric-sql/pglite/worker');
+    return PGliteWorker.create(new Worker(new URL('./pglite-worker.ts', import.meta.url), { type: 'module' }));
   })();
   return dbPromise;
 }
@@ -53,9 +45,10 @@ function db(): Promise<PGlite> {
 /** Run one statement as a Supabase role, inside a transaction so the role can't leak. */
 async function as<T>(role: 'authenticated' | 'service_role', sub: string | null, sql: string, params: unknown[] = []): Promise<T[]> {
   const pg = await db();
+  // The subject goes into SQL text only after a strict UUID check, so the setup is one round trip.
+  if (sub !== null && !UUID.test(sub)) throw new ApiError('not_authenticated', 401);
   return pg.transaction(async (tx: Transaction) => {
-    await tx.query(`select set_config('request.jwt.claim.sub', $1, true)`, [sub ?? '']);
-    await tx.exec(`set local role ${role}`);
+    await tx.exec(`select set_config('request.jwt.claim.sub', '${sub ?? ''}', true); set local role ${role};`);
     return (await tx.query<T>(sql, params)).rows;
   });
 }
@@ -73,9 +66,13 @@ async function hashPassword(password: string, saltHex: string, iterations: numbe
   return hex(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations }, key, 256));
 }
 
+/** Cached for the life of the page; cleared whenever the account changes (setSession / other tabs). */
+let sessionCache: { id: string; session: Session | null } | null = null;
+
 async function currentSession(): Promise<Session | null> {
   const id = localStorage.getItem(SESSION_KEY);
   if (!id) return null;
+  if (sessionCache?.id === id) return sessionCache.session;
   const pg = await db();
   const r = (await pg.query<{ email: string; display_name: string }>(
     `select a.email, p.display_name from local_auth.accounts a join public.profiles p on p.id = a.user_id where a.user_id = $1`, [id])).rows[0];
@@ -83,10 +80,13 @@ async function currentSession(): Promise<Session | null> {
     localStorage.removeItem(SESSION_KEY);
     return null;
   }
-  return { userId: id, email: r.email, displayName: r.display_name };
+  const session = { userId: id, email: r.email, displayName: r.display_name };
+  sessionCache = { id, session };
+  return session;
 }
 
 async function setSession(userId: string | null) {
+  sessionCache = null;
   if (userId) localStorage.setItem(SESSION_KEY, userId);
   else localStorage.removeItem(SESSION_KEY);
   const s = await currentSession();
@@ -216,6 +216,7 @@ export const localBackend: Backend = {
       if (v.upi_vpa !== undefined) sets.push(`upi_vpa = $${params.push(v.upi_vpa || null)}`);
       if (!sets.length) return;
       await userExec(`update public.profiles set ${sets.join(', ')} where id = (select auth.uid())`, params);
+      sessionCache = null;
       sessionListeners.forEach(async (f) => f(await currentSession()));
     },
 
@@ -254,6 +255,22 @@ export const localBackend: Backend = {
         [goalId, amount.toString(), clientRequestId],
       ),
     spendDecision: (v) => userExec('select public.user_spend_decision($1::jsonb)', [JSON.stringify(spendDecisionPayload(v))]),
+    addWishlistItem: (v) =>
+      userExec(
+        `insert into public.wishlist_items (user_id, name, est_price_minor, description, cooling_off_ends_at)
+         values ((select auth.uid()), $1, $2::bigint, $3, now() + make_interval(days => $4))`,
+        [v.name, v.estPrice === null ? null : v.estPrice.toString(), v.description ?? null, v.coolingDays],
+      ),
+    async resolveWishlist(v) {
+      const rows = await userQuery<{ r: string }>('select public.user_wishlist_resolve($1::jsonb) as r', [JSON.stringify(wishlistResolvePayload(v))]);
+      return rows[0]!.r;
+    },
+    startChallenge: (v) =>
+      userExec(
+        `insert into public.personal_challenges (user_id, template, params, starts_on, ends_on) values ((select auth.uid()), $1, $2::jsonb, $3, $4)`,
+        [v.template, JSON.stringify(v.params), v.startsOn, v.endsOn],
+      ),
+    abandonChallenge: (id) => userExec(`update public.personal_challenges set status = 'abandoned' where id = $1`, [id]),
   },
 
   onDataChange(cb) {

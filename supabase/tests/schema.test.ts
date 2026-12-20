@@ -57,9 +57,10 @@ describe('schema hygiene', () => {
     expect(callable.map((r) => r.proname).sort()).toEqual([
       'api_expense', 'api_goal', 'api_goals', 'api_invitations', 'api_me', 'api_money_activity', 'api_money_monthly', 'api_money_summary',
       'api_my_notifications', 'api_my_spaces', 'api_personal_categories', 'api_space', 'api_space_feed', 'api_space_settlements',
-      'api_spend_decisions', 'api_trip_summary',
-      'user_spend_decision', // a write, but only to the caller's own rows, under RLS
-    ]);
+      'api_challenges', 'api_intent_breakdown', 'api_spend_decisions', 'api_trip_summary', 'api_wishlist',
+      // writes, but only to the caller's own rows, under RLS
+      'user_spend_decision', 'user_wishlist_resolve',
+    ].sort());
     // Read functions must run as the caller so RLS applies; a security definer here would leak.
     expect(callable.filter((r) => !r.invoker).map((r) => r.proname)).toEqual([]);
   });

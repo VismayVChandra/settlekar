@@ -24,7 +24,7 @@ export function useCommand<N extends CommandName>(name: N) {
   });
 }
 
-export function useWrite<A extends unknown[]>(fn: (...args: A) => Promise<void>) {
+export function useWrite<A extends unknown[], R = void>(fn: (...args: A) => Promise<R>) {
   const qc = useQueryClient();
   return useMutation({ mutationFn: (args: A) => fn(...args), onSettled: () => qc.invalidateQueries() });
 }

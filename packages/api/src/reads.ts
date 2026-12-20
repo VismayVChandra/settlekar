@@ -230,6 +230,47 @@ export interface MonthlyPoint {
   spending_minor: bigint;
 }
 
+// ---- Phase 6 --------------------------------------------------------------------------------
+
+export interface WishlistItem {
+  id: string;
+  name: string;
+  est_price_minor: bigint | null;
+  priority: number;
+  description: string | null;
+  target_date: string | null;
+  cooling_off_ends_at: string | null;
+  status: 'waiting' | 'bought' | 'dropped' | 'moved_to_goal';
+  goal_id: string | null;
+  resolved_at: string | null;
+  created_at: string;
+  /** Cooling-off is over: time to decide. */
+  ready: boolean;
+}
+
+export interface IntentRow {
+  tag: IntentTag | 'untagged';
+  amount_minor: bigint;
+  count: number;
+  previous_minor: bigint;
+}
+
+export type ChallengeTemplate = 'no_spend_days' | 'category_cap' | 'save_amount';
+
+export interface Challenge {
+  id: string;
+  template: ChallengeTemplate;
+  params: { target_days?: number; category?: string; cap_minor?: number; target_minor?: number };
+  starts_on: string;
+  ends_on: string;
+  status: 'active' | 'upcoming' | 'completed' | 'failed' | 'abandoned';
+  days_left: number;
+  value_minor: bigint | null;
+  target_minor: bigint | null;
+  value_days: number | null;
+  target_days: number | null;
+}
+
 /** Read function name → [argument names in order, result type]. */
 export interface Reads {
   api_me: { args: Record<string, never>; result: Me | null };
@@ -248,5 +289,8 @@ export interface Reads {
   api_trip_summary: { args: { p_space: string; p_tz: string }; result: TripSummary | null };
   api_spend_decisions: { args: { p_limit?: number }; result: SpendDecisions };
   api_money_monthly: { args: { p_months: number; p_tz: string }; result: MonthlyPoint[] };
+  api_wishlist: { args: Record<string, never>; result: WishlistItem[] };
+  api_intent_breakdown: { args: { p_from: string; p_to: string }; result: IntentRow[] };
+  api_challenges: { args: { p_tz: string }; result: Challenge[] };
 }
 export type ReadName = keyof Reads;
