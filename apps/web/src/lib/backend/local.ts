@@ -101,9 +101,15 @@ async function requireUser(): Promise<string> {
 }
 
 async function userExec(sql: string, params: unknown[]) {
+  await userQuery(sql, params);
+}
+
+/** Run a write as the signed-in user (RLS applies), notify listeners, return rows. */
+async function userQuery<T>(sql: string, params: unknown[]): Promise<T[]> {
   try {
-    await as('authenticated', await requireUser(), sql, params);
+    const rows = await as<T>('authenticated', await requireUser(), sql, params);
     emitChange();
+    return rows;
   } catch (e) {
     throw fromDbError(e);
   }
@@ -212,6 +218,41 @@ export const localBackend: Backend = {
       await userExec(`update public.profiles set ${sets.join(', ')} where id = (select auth.uid())`, params);
       sessionListeners.forEach(async (f) => f(await currentSession()));
     },
+
+    // Idempotent: the (user_id, client_request_id) unique index turns a double tap into a no-op.
+    addPersonal: (v) =>
+      userExec(
+        `insert into public.personal_transactions (user_id, type, amount_minor, category_id, occurred_at, note, intent_tag, client_request_id)
+         values ((select auth.uid()), $1, $2::bigint, $3, $4, $5, $6, $7) on conflict (user_id, client_request_id) do nothing`,
+        [v.type, v.amount.toString(), v.categoryId ?? null, v.occurredAt, v.note ?? null, v.intentTag ?? null, v.clientRequestId],
+      ),
+    deletePersonal: (id) => userExec('update public.personal_transactions set deleted_at = now() where id = $1 and deleted_at is null', [id]),
+    async createGoal(v) {
+      const rows = await userQuery<{ id: string }>(
+        `insert into public.savings_goals (user_id, name, target_minor, deadline, description)
+         values ((select auth.uid()), $1, $2::bigint, $3, $4) returning id`,
+        [v.name, v.target.toString(), v.deadline ?? null, v.description ?? null],
+      );
+      return rows[0]!.id;
+    },
+    async updateGoal(id, v) {
+      const sets: string[] = [];
+      const params: unknown[] = [id];
+      if (v.name !== undefined) sets.push(`name = $${params.push(v.name)}`);
+      if (v.target !== undefined) sets.push(`target_minor = $${params.push(v.target.toString())}::bigint`);
+      if (v.deadline !== undefined) sets.push(`deadline = $${params.push(v.deadline)}`);
+      if (v.status !== undefined) {
+        sets.push(`status = $${params.push(v.status)}`);
+        sets.push(`completed_at = ${v.status === 'completed' ? 'now()' : 'null'}`);
+      }
+      if (sets.length) await userExec(`update public.savings_goals set ${sets.join(', ')} where id = $1`, params);
+    },
+    contribute: (goalId, amount, clientRequestId) =>
+      userExec(
+        `insert into public.goal_contributions (goal_id, user_id, amount_minor, client_request_id)
+         values ($1, (select auth.uid()), $2::bigint, $3) on conflict (user_id, client_request_id) do nothing`,
+        [goalId, amount.toString(), clientRequestId],
+      ),
   },
 
   onDataChange(cb) {

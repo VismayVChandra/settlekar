@@ -1,7 +1,9 @@
 import { useId, type InputHTMLAttributes, type ReactNode } from 'react';
 import { cn } from '@/lib/cn';
 
-export function Input({ className, invalid, ...props }: InputHTMLAttributes<HTMLInputElement> & { invalid?: boolean }) {
+/** Styled input. Error styling follows the standard `aria-invalid` attribute (set by Field). */
+export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElement>) {
+  const invalid = props['aria-invalid'] === true || props['aria-invalid'] === 'true';
   return (
     <input
       className={cn(
@@ -10,13 +12,15 @@ export function Input({ className, invalid, ...props }: InputHTMLAttributes<HTML
         invalid ? 'border-danger' : 'border-border',
         className,
       )}
-      aria-invalid={invalid || undefined}
       {...props}
     />
   );
 }
 
-/** A labelled input with hint and error text wired up for screen readers. */
+/**
+ * A labelled control with hint and error text wired up for screen readers. The props it hands to
+ * its child are all real DOM attributes, so they can be spread onto <input>, <select> or <textarea>.
+ */
 export function Field({
   label,
   hint,
@@ -26,7 +30,7 @@ export function Field({
   label: string;
   hint?: ReactNode;
   error?: string | undefined;
-  children: (props: { id: string; 'aria-describedby'?: string; invalid: boolean }) => ReactNode;
+  children: (props: { id: string; 'aria-describedby'?: string; 'aria-invalid'?: true }) => ReactNode;
 }) {
   const id = useId();
   const describedBy = error ? `${id}-error` : hint ? `${id}-hint` : undefined;
@@ -35,7 +39,7 @@ export function Field({
       <label htmlFor={id} className="block text-sm font-medium text-ink">
         {label}
       </label>
-      {children({ id, ...(describedBy ? { 'aria-describedby': describedBy } : {}), invalid: !!error })}
+      {children({ id, ...(describedBy ? { 'aria-describedby': describedBy } : {}), ...(error ? { 'aria-invalid': true as const } : {}) })}
       {error ? (
         <p id={`${id}-error`} role="alert" className="text-sm text-danger">
           {error}

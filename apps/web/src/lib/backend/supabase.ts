@@ -88,6 +88,48 @@ export function supabaseBackend(sb: SupabaseClient): Backend {
         if (!data.user) throw new ApiError('not_authenticated', 401);
         check((await sb.from('profiles').update(v).eq('id', data.user.id)).error);
       },
+      // Money values are sent as strings: PostgREST casts them to bigint without a lossy JS number.
+      async addPersonal(v) {
+        const { data } = await sb.auth.getUser();
+        if (!data.user) throw new ApiError('not_authenticated', 401);
+        const r = await sb.from('personal_transactions').upsert({
+          user_id: data.user.id, type: v.type, amount_minor: v.amount.toString(), category_id: v.categoryId ?? null,
+          occurred_at: v.occurredAt, note: v.note ?? null, intent_tag: v.intentTag ?? null, client_request_id: v.clientRequestId,
+        }, { onConflict: 'user_id,client_request_id', ignoreDuplicates: true });
+        check(r.error);
+      },
+      async deletePersonal(id) {
+        check((await sb.from('personal_transactions').update({ deleted_at: new Date().toISOString() }).eq('id', id)).error);
+      },
+      async createGoal(v) {
+        const { data: u } = await sb.auth.getUser();
+        if (!u.user) throw new ApiError('not_authenticated', 401);
+        const r = await sb.from('savings_goals')
+          .insert({ user_id: u.user.id, name: v.name, target_minor: v.target.toString(), deadline: v.deadline ?? null, description: v.description ?? null })
+          .select('id').single();
+        check(r.error);
+        return (r.data as { id: string }).id;
+      },
+      async updateGoal(id, v) {
+        const patch: Record<string, unknown> = {};
+        if (v.name !== undefined) patch.name = v.name;
+        if (v.target !== undefined) patch.target_minor = v.target.toString();
+        if (v.deadline !== undefined) patch.deadline = v.deadline;
+        if (v.status !== undefined) {
+          patch.status = v.status;
+          patch.completed_at = v.status === 'completed' ? new Date().toISOString() : null;
+        }
+        check((await sb.from('savings_goals').update(patch).eq('id', id)).error);
+      },
+      async contribute(goalId, amount, clientRequestId) {
+        const { data } = await sb.auth.getUser();
+        if (!data.user) throw new ApiError('not_authenticated', 401);
+        const r = await sb.from('goal_contributions').upsert(
+          { goal_id: goalId, user_id: data.user.id, amount_minor: amount.toString(), client_request_id: clientRequestId },
+          { onConflict: 'user_id,client_request_id', ignoreDuplicates: true },
+        );
+        check(r.error);
+      },
     },
 
     onDataChange(cb) {

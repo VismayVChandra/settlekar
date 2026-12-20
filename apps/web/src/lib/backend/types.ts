@@ -1,5 +1,16 @@
 import type { CommandInput, CommandName, Reads, ReadName } from '@settlekar/api';
 
+export interface PersonalInput {
+  type: 'income' | 'expense' | 'opening_balance' | 'adjustment';
+  /** Positive, except adjustments which are signed. */
+  amount: bigint;
+  categoryId?: string | null;
+  occurredAt: string;
+  note?: string | null;
+  intentTag?: 'necessary' | 'planned' | 'unplanned' | 'impulse' | null;
+  clientRequestId: string;
+}
+
 export interface Session {
   userId: string;
   email: string;
@@ -41,6 +52,14 @@ export interface Backend {
     raiseFlag(expenseId: string, memberId: string, reason: string): Promise<void>;
     markNotificationsRead(): Promise<void>;
     updateProfile(v: { display_name?: string; upi_vpa?: string | null }): Promise<void>;
+
+    // My Money and Goals: owner-only rows, so RLS allows them directly.
+    addPersonal(v: PersonalInput): Promise<void>;
+    deletePersonal(id: string): Promise<void>; // soft delete: deleted_at
+    createGoal(v: { name: string; target: bigint; deadline?: string | null; description?: string | null }): Promise<string>;
+    updateGoal(id: string, v: { name?: string; target?: bigint; deadline?: string | null; status?: 'active' | 'completed' | 'archived' }): Promise<void>;
+    /** Positive adds money to the goal, negative withdraws (never below zero: the DB checks). */
+    contribute(goalId: string, amount: bigint, clientRequestId: string): Promise<void>;
   };
 
   /** Fires when data may have changed (another tab, another user, realtime). Treated as a hint. */

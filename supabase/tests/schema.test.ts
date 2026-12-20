@@ -55,8 +55,8 @@ describe('schema hygiene', () => {
     expect(rows.filter((r) => r.anon).map((r) => r.proname)).toEqual([]);
     const callable = rows.filter((r) => r.auth);
     expect(callable.map((r) => r.proname).sort()).toEqual([
-      'api_expense', 'api_invitations', 'api_me', 'api_my_notifications', 'api_my_spaces',
-      'api_space', 'api_space_feed', 'api_space_settlements',
+      'api_expense', 'api_goal', 'api_goals', 'api_invitations', 'api_me', 'api_money_activity', 'api_money_summary',
+      'api_my_notifications', 'api_my_spaces', 'api_personal_categories', 'api_space', 'api_space_feed', 'api_space_settlements',
     ]);
     // Read functions must run as the caller so RLS applies; a security definer here would leak.
     expect(callable.filter((r) => !r.invoker).map((r) => r.proname)).toEqual([]);

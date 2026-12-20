@@ -7,7 +7,9 @@ import { AuthProvider } from '@/features/auth/auth-provider';
 import { LoginPage, RegisterPage, ResetPasswordPage, UpdatePasswordPage } from '@/features/auth/auth-pages';
 import { UiGallery } from '@/features/dev/ui-gallery';
 import { NotificationsPage } from '@/features/notifications-page';
-import { ComingSoon, GoalsHome, MoneyHome, NotFound } from '@/features/pages';
+import { GoalDetailPage, GoalsHome, NewGoalPage } from '@/features/goals/goals-pages';
+import { AddMoneyPage, MoneyHome, TransactionsPage } from '@/features/money/money-pages';
+import { ComingSoon, NotFound } from '@/features/pages';
 import { BalancesTab } from '@/features/spaces/balances-tab';
 import { ExpenseDetailPage } from '@/features/spaces/expense-detail';
 import { ExpenseFormPage } from '@/features/spaces/expense-form';
@@ -42,8 +44,8 @@ const router = createBrowserRouter([
       { path: 'join/:token', element: <JoinPage /> },
 
       { path: 'money', element: <MoneyHome /> },
-      { path: 'money/transactions', element: soon('Transactions', 'Phase 4') },
-      { path: 'money/add', element: soon('Add to My Money', 'Phase 4') },
+      { path: 'money/transactions', element: <TransactionsPage /> },
+      { path: 'money/add', element: <AddMoneyPage /> },
       { path: 'money/analytics', element: soon('Analytics', 'Phase 5') },
 
       { path: 'spaces', element: <SpacesHome /> },
@@ -71,7 +73,11 @@ const router = createBrowserRouter([
       },
 
       { path: 'goals', element: <GoalsHome /> },
-      { path: 'goals/*', element: soon('Goals', 'Phase 4') },
+      { path: 'goals/new', element: <NewGoalPage /> },
+      { path: 'goals/wishlist', element: soon('Wishlist', 'Phase 6') },
+      { path: 'goals/challenges', element: soon('Challenges', 'Phase 6') },
+      { path: 'goals/spend-with-purpose', element: soon('Spend With Purpose', 'Phase 5') },
+      { path: 'goals/:gid', element: <GoalDetailPage /> },
 
       { path: 'notifications', element: <NotificationsPage /> },
       { path: 'settings', element: <SettingsPage /> },

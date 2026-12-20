@@ -3,11 +3,15 @@
 A money companion for people who split life with friends: personal tracking, Shared Spaces and goals.
 The final product name is still open; `SettleKar` is the working name and the code uses `@settlekar/*` packages, so a rename is a find-and-replace.
 
-**Status: Phase 3 (Shared Spaces) done, running in local mode.** Phase 1: calculation engine and
+**Status: Phase 4 (My Money + Goals) done, running in local mode.** Phase 1: calculation engine and
 database. Phase 2: design system and app shell. Phase 3: spaces, invites (code and link), friends added
 by name and claimed later, expenses with equal/exact/percent/shares splits and multiple payers,
 edit history, delete/restore, comments, flags, balances, suggested payments with UPI deep links, and the
-pending → confirmed/disputed payment lifecycle, plus notifications.
+pending → confirmed/disputed payment lifecycle, plus notifications. Phase 4: opening balance, income and
+personal expenses (with optional intent tags), a tracked balance that folds in shared bills and
+repayments, gross receivable/payable, spending by category, "adjust to actual", and savings goals with
+contributions, withdrawals and a weekly pace. The accounting rules are tested against the worked table
+in the architecture proposal (§10.2).
 
 **Local mode** (no Supabase keys): a real Postgres (PGlite) runs in the browser with the same migrations
 and the same command layer production will use, so RLS and every money rule are enforced for real. Data

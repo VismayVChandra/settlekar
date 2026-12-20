@@ -150,6 +150,58 @@ export interface Me {
   unread_notifications: number;
 }
 
+// ---- My Money & Goals ----------------------------------------------------------------------
+
+export interface MoneySummary {
+  tracked_minor: bigint;
+  income_minor: bigint;
+  spending_minor: bigint;
+  receivable_minor: bigint;
+  payable_minor: bigint;
+  saved_minor: bigint;
+  available_minor: bigint;
+  net_position_minor: bigint;
+  has_opening_balance: boolean;
+  by_category: { key: string; amount_minor: bigint }[];
+}
+
+export type PersonalType = 'income' | 'expense' | 'opening_balance' | 'adjustment';
+export type IntentTag = 'necessary' | 'planned' | 'unplanned' | 'impulse';
+
+export type MoneyActivityItem =
+  | { kind: 'personal'; id: string; type: PersonalType; amount_minor: bigint; category_id: string | null; category: string | null;
+      category_name: string | null; note: string | null; intent_tag: IntentTag | null; occurred_at: string }
+  | { kind: 'shared'; id: string; space_id: string; space_name: string; title: string; category: string; expense_kind: 'expense' | 'refund';
+      paid_minor: bigint; share_minor: bigint; occurred_at: string }
+  | { kind: 'settlement'; id: string; space_id: string; space_name: string; direction: 'in' | 'out'; counterparty: string | null;
+      amount_minor: bigint; occurred_at: string }
+  | { kind: 'goal'; id: string; goal_id: string; goal_name: string; amount_minor: bigint; source: string; occurred_at: string };
+
+export interface PersonalCategory {
+  id: string;
+  name: string;
+  icon: string | null;
+  kind: 'income' | 'expense';
+  is_default: boolean;
+}
+
+export interface Goal {
+  id: string;
+  name: string;
+  target_minor: bigint;
+  saved_minor: bigint;
+  currency: string;
+  deadline: string | null;
+  description: string | null;
+  status: 'active' | 'completed' | 'archived';
+  created_at: string;
+  completed_at: string | null;
+}
+
+export interface GoalDetail extends Goal {
+  contributions: { id: string; amount_minor: bigint; source: string; occurred_at: string }[];
+}
+
 /** Read function name → [argument names in order, result type]. */
 export interface Reads {
   api_me: { args: Record<string, never>; result: Me | null };
@@ -160,5 +212,10 @@ export interface Reads {
   api_space_settlements: { args: { p_space: string }; result: Settlement[] };
   api_invitations: { args: { p_space: string }; result: Invitation[] };
   api_my_notifications: { args: { p_limit?: number }; result: Notification[] };
+  api_money_summary: { args: { p_from: string; p_to: string }; result: MoneySummary };
+  api_money_activity: { args: { p_before?: string | null; p_limit?: number }; result: MoneyActivityItem[] };
+  api_personal_categories: { args: Record<string, never>; result: PersonalCategory[] };
+  api_goals: { args: Record<string, never>; result: Goal[] };
+  api_goal: { args: { p_goal: string }; result: GoalDetail | null };
 }
 export type ReadName = keyof Reads;
