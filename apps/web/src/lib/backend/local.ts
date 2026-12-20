@@ -2,7 +2,7 @@ import type { PGlite, Transaction } from '@electric-sql/pglite';
 import { ApiError, decodeMoney, fromDbError, namedCall, runCommand } from '@settlekar/api';
 import localAuth from '../../../../../supabase/local/local-auth.sql?raw';
 import stub from '../../../../../supabase/local/supabase-stub.sql?raw';
-import type { Backend, Session } from './types';
+import { spendDecisionPayload, type Backend, type Session } from './types';
 
 /**
  * Local backend: a real Postgres (PGlite, WebAssembly) stored in this browser's IndexedDB,
@@ -253,6 +253,7 @@ export const localBackend: Backend = {
          values ($1, (select auth.uid()), $2::bigint, $3) on conflict (user_id, client_request_id) do nothing`,
         [goalId, amount.toString(), clientRequestId],
       ),
+    spendDecision: (v) => userExec('select public.user_spend_decision($1::jsonb)', [JSON.stringify(spendDecisionPayload(v))]),
   },
 
   onDataChange(cb) {

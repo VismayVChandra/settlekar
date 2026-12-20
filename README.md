@@ -3,7 +3,12 @@
 A money companion for people who split life with friends: personal tracking, Shared Spaces and goals.
 The final product name is still open; `SettleKar` is the working name and the code uses `@settlekar/*` packages, so a rename is a find-and-replace.
 
-**Status: Phase 4 (My Money + Goals) done, running in local mode.** Phase 1: calculation engine and
+**Status: Phase 5 done, running in local mode.** Phase 5 added trips (destination, dates, budget,
+a trip dashboard with spend per day, by category and per person), item-wise bills with tax, service,
+tip and discount, Spend With Purpose ("before you spend…": spend, save it, save part, or skip), and a
+Trends page. Receipts are deferred until Supabase Storage is connected.
+
+**Earlier phases.** Phase 1: calculation engine and
 database. Phase 2: design system and app shell. Phase 3: spaces, invites (code and link), friends added
 by name and claimed later, expenses with equal/exact/percent/shares splits and multiple payers,
 edit history, delete/restore, comments, flags, balances, suggested payments with UPI deep links, and the

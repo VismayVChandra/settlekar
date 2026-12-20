@@ -16,7 +16,8 @@ import { CATEGORY_META, formatWhen } from '@/lib/format';
 import { myNet } from './feed-tab';
 import { useSpace } from './space-context';
 
-const SPLIT_LABEL = { equal: 'Split equally', exact: 'Exact amounts', percent: 'By percentage', shares: 'By shares', items: 'By items' };
+const CHARGE_LABEL: Record<string, string> = { tax: 'Tax / GST', service: 'Service charge', tip: 'Tip', delivery: 'Delivery', discount: 'Discount', other: 'Other charge' };
+const SPLIT_LABEL ={ equal: 'Split equally', exact: 'Exact amounts', percent: 'By percentage', shares: 'By shares', items: 'By items' };
 
 export function ExpenseDetailPage() {
   const { eid = '' } = useParams();
@@ -93,6 +94,29 @@ function Detail({ e }: { e: ExpenseDetail }) {
           </ul>
         </Card>
       </div>
+
+      {e.items.length > 0 && (
+        <Card>
+          <CardHeader title="Items" />
+          <ul className="divide-y divide-border">
+            {e.items.map((i) => (
+              <li key={i.id} className="flex items-start justify-between gap-3 px-4 py-2.5 text-sm">
+                <span>
+                  <span className="font-medium">{i.name}</span>
+                  <span className="block text-xs text-ink-muted">{i.assignees.map((a) => nameOf(a.member_id)).join(', ')}</span>
+                </span>
+                <Money minor={i.amount_minor} className="font-semibold" />
+              </li>
+            ))}
+            {e.charges.map((c) => (
+              <li key={c.id} className="flex items-center justify-between px-4 py-2 text-sm text-ink-muted">
+                <span>{CHARGE_LABEL[c.kind] ?? c.kind} <span className="text-xs">· {c.allocation === 'equal' ? 'split equally' : 'by what each had'}</span></span>
+                <span className="tabular">{c.amount_minor < 0n ? '−' : ''}<Money minor={c.amount_minor < 0n ? -c.amount_minor : c.amount_minor} /></span>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
 
       <Comments e={e} />
 

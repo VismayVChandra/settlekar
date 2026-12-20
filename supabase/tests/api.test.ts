@@ -127,6 +127,45 @@ describe('commands', () => {
   });
 });
 
+describe('items and trips through the command layer', () => {
+  it('an item-wise split with proportional tax is recomputed on the server and stored with its items', async () => {
+    const crid = crypto.randomUUID();
+    const id = (await run(alice, 'createExpense', {
+      spaceId: space, clientRequestId: crid, seed: crid, title: 'Thalis', category: 'food', amount: '105000',
+      occurredAt: new Date().toISOString(), payers: [{ memberId: mAlice, amount: '105000' }],
+      split: {
+        method: 'items',
+        items: [
+          { id: 'a', name: 'Veg thali', amount: '60000', assignees: [{ memberId: mAlice, weight: '1' }] },
+          { id: 'b', name: 'Juice', amount: '40000', assignees: [{ memberId: mBob, weight: '1' }, { memberId: mCharlie, weight: '1' }] },
+        ],
+        charges: [{ id: 'gst', kind: 'tax', amount: '5000', allocation: 'proportional' }],
+      },
+    })) as string;
+    const e = (await read(bob, 'api_expense', { p_expense: id }))!;
+    const shares = Object.fromEntries(e.participants.map((p) => [p.member_id, p.amount_minor]));
+    // Alice: 600 + 5% tax share 30 = 630. Bob and Charlie: 200 + 10 each = 210.
+    expect(shares).toEqual({ [mAlice]: 63000n, [mBob]: 21000n, [mCharlie]: 21000n });
+    expect(e.split_method).toBe('items');
+  });
+
+  it('item totals that don’t match the amount are rejected before the database', async () => {
+    await fails(run(alice, 'createExpense', {
+      spaceId: space, clientRequestId: crypto.randomUUID(), seed: 's', title: 'Bad', amount: '1000',
+      occurredAt: new Date().toISOString(), payers: [{ memberId: mAlice, amount: '1000' }],
+      split: { method: 'items', items: [{ id: 'a', name: 'x', amount: '900', assignees: [{ memberId: mAlice, weight: '1' }] }], charges: [] },
+    }), 'split_invalid');
+  });
+
+  it('trip details are set on create and edited later', async () => {
+    const t = (await run(alice, 'createSpace', { type: 'trip', name: 'Manali', trip: { destination: 'Manali', startDate: '2027-05-01', endDate: '2027-05-06', budget: '3000000' } })) as string;
+    await run(alice, 'updateSpace', { spaceId: t, trip: { budget: '3500000' } });
+    const d = (await read(alice, 'api_space', { p_space: t }))!;
+    expect(d.trip).toMatchObject({ destination: 'Manali', budget_minor: 3500000n, start_date: '2027-05-01' });
+    await fails(run(alice, 'updateSpace', { spaceId: t, trip: { startDate: '2027-05-06', endDate: '2027-05-01' } }), 'invalid_input');
+  });
+});
+
 describe('namedCall', () => {
   it('refuses anything that is not a plain identifier', () => {
     expect(() => namedCall('rpc_x; drop table', {})).toThrow();

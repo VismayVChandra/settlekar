@@ -12,14 +12,16 @@ import { FormError } from '@/features/auth/auth-pages';
 import { cn } from '@/lib/cn';
 import { errorMessage, useCommand, useRead } from '@/lib/data';
 import { CATEGORY_META, minorToInput, toLocalInput } from '@/lib/format';
+import { emptyItems, ItemsEditor, itemsFromExpense, itemsToSpec, type ItemsState } from './items-editor';
 import { useSpace } from './space-context';
 
-type Method = 'equal' | 'exact' | 'percent' | 'shares';
+type Method = 'equal' | 'exact' | 'percent' | 'shares' | 'items';
 const METHODS: { value: Method; label: string; hint: string }[] = [
   { value: 'equal', label: 'Equally', hint: 'Everyone ticked pays the same' },
   { value: 'exact', label: 'Exact ₹', hint: 'Type each person’s amount' },
   { value: 'percent', label: '%', hint: 'Percentages that add to 100' },
   { value: 'shares', label: 'Shares', hint: 'e.g. 2 shares for someone who had double' },
+  { value: 'items', label: 'Items', hint: 'Who had what, plus tax, service, tip or a discount' },
 ];
 
 interface FormState {
@@ -33,6 +35,7 @@ interface FormState {
   method: Method;
   included: Record<string, boolean>; // equal
   values: Record<string, string>; // exact ₹ / percent / shares, by member
+  itemized: ItemsState; // items
 }
 
 /** Route: /spaces/:id/add and /spaces/:id/expenses/:eid/edit */
@@ -62,9 +65,11 @@ function initialState(members: Member[], meId: string, e?: ExpenseDetail): FormS
     method: 'equal',
     included: Object.fromEntries(ids.map((id) => [id, true])),
     values: {},
+    itemized: emptyItems(members),
   };
   if (!e) return base;
-  const method = (e.split_method === 'items' ? 'exact' : e.split_method) as Method;
+  // An itemised expense without stored items (shouldn't happen) falls back to exact amounts.
+  const method = (e.split_method === 'items' && !e.items.length ? 'exact' : e.split_method) as Method;
   return {
     ...base,
     amount: minorToInput(e.amount_minor),
@@ -75,6 +80,7 @@ function initialState(members: Member[], meId: string, e?: ExpenseDetail): FormS
     payer: e.payers[0]?.member_id ?? meId,
     payerAmounts: Object.fromEntries(e.payers.map((p) => [p.member_id, minorToInput(p.amount_minor)])),
     method,
+    itemized: method === 'items' ? itemsFromExpense(e, members) : base.itemized,
     included: Object.fromEntries(ids.map((id) => [id, e.participants.some((p) => p.member_id === id)])),
     values: Object.fromEntries(
       e.participants.map((p) => [
@@ -103,10 +109,13 @@ function ExpenseForm({ existing }: { existing?: ExpenseDetail }) {
   const seed = existing?.client_request_id ?? requestId;
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) => setS((x) => ({ ...x, [k]: v }));
 
+  const itemSpec = useMemo(() => (s.method === 'items' ? itemsToSpec(s.itemized) : null), [s.method, s.itemized]);
+  // In items mode the total is the bill itself: items plus charges.
   const total = useMemo(() => {
+    if (s.method === 'items') return itemSpec && itemSpec.total > 0n ? itemSpec.total : null;
     const r = parseAmount(s.amount);
     return r.ok && r.value > 0n ? r.value : null;
-  }, [s.amount]);
+  }, [s.amount, s.method, itemSpec]);
 
   // Build the same objects the server builds, so the preview IS the result.
   const draft = useMemo(() => {
@@ -129,9 +138,10 @@ function ExpenseForm({ existing }: { existing?: ExpenseDetail }) {
     if (s.method === 'equal') split = { method: 'equal', participants: people.filter((m) => s.included[m.id]).map((m) => m.id) };
     else if (s.method === 'exact') split = { method: 'exact', amounts: valued(amountOf).map((x) => ({ memberId: x.memberId, amount: x.v })) };
     else if (s.method === 'percent') split = { method: 'percent', bps: valued(bpsOf).map((x) => ({ memberId: x.memberId, bps: x.v })) };
-    else split = { method: 'shares', weights: valued(weightOf).map((x) => ({ memberId: x.memberId, weight: x.v })) };
+    else if (s.method === 'shares') split = { method: 'shares', weights: valued(weightOf).map((x) => ({ memberId: x.memberId, weight: x.v })) };
+    else split = { method: 'items', items: itemSpec!.items, charges: itemSpec!.charges };
     return { payers, split, built: buildExpense({ total, payers, split, seed }) };
-  }, [total, s, people, seed]);
+  }, [total, s, people, seed, itemSpec]);
 
   const shareOf = new Map(draft?.built.ok ? draft.built.value.participants.map((p) => [p.memberId, p.share]) : []);
   const titleError = tried && !s.title.trim() ? 'What was it for?' : undefined;
@@ -149,7 +159,11 @@ function ExpenseForm({ existing }: { existing?: ExpenseDetail }) {
       : draft.split.method === 'exact' ? { method: 'exact', amounts: draft.split.amounts.map((a) => ({ memberId: a.memberId, amount: str(a.amount) })) }
       : draft.split.method === 'percent' ? { method: 'percent', bps: draft.split.bps.map((a) => ({ memberId: a.memberId, bps: str(a.bps) })) }
       : draft.split.method === 'shares' ? { method: 'shares', weights: draft.split.weights.map((a) => ({ memberId: a.memberId, weight: str(a.weight) })) }
-      : (() => { throw new Error('unsupported'); })();
+      : {
+          method: 'items',
+          items: draft.split.items.map((i) => ({ id: i.id, name: i.name ?? 'Item', amount: str(i.amount), assignees: i.assignees.map((a) => ({ memberId: a.memberId, weight: str(a.weight) })) })),
+          charges: draft.split.charges.map((c) => ({ id: c.id, kind: c.kind, amount: str(c.amount), allocation: c.allocation === 'custom' ? 'equal' : c.allocation })),
+        };
     const fields = {
       title: s.title.trim(),
       category: s.category,
@@ -184,6 +198,13 @@ function ExpenseForm({ existing }: { existing?: ExpenseDetail }) {
       <form onSubmit={submit} className="space-y-4" noValidate>
         <Card>
           <CardBody className="space-y-4">
+            {s.method === 'items' ? (
+              <div>
+                <p className="text-sm font-medium">Amount</p>
+                <p className="mt-1 text-3xl font-extrabold tabular" aria-live="polite">{total !== null ? formatMinor(total) : '₹0'}</p>
+                <p className="text-xs text-ink-muted">Worked out from the items and charges below.</p>
+              </div>
+            ) : (
             <Field label="Amount" error={amountError}>
               {(p) => (
                 <div className="relative">
@@ -193,6 +214,7 @@ function ExpenseForm({ existing }: { existing?: ExpenseDetail }) {
                 </div>
               )}
             </Field>
+            )}
             <Field label="What for?" error={titleError}>
               {(p) => <Input {...p} placeholder="Lunch, auto, movie…" maxLength={120} value={s.title} onChange={(e) => set('title', e.target.value)} />}
             </Field>
@@ -245,7 +267,7 @@ function ExpenseForm({ existing }: { existing?: ExpenseDetail }) {
         <Card>
           <CardHeader title="Split" />
           <CardBody className="space-y-4">
-            <div role="radiogroup" aria-label="Split method" className="grid grid-cols-4 gap-1 rounded-control bg-surface-2 p-1">
+            <div role="radiogroup" aria-label="Split method" className="grid grid-cols-5 gap-1 rounded-control bg-surface-2 p-1">
               {METHODS.map((m) => (
                 <button key={m.value} type="button" role="radio" aria-checked={s.method === m.value}
                   onClick={() => setS((x) => ({ ...x, method: m.value, values: m.value === 'shares' ? Object.fromEntries(people.map((p) => [p.id, x.values[p.id] && x.method === 'shares' ? x.values[p.id]! : '1'])) : x.method === m.value ? x.values : {} }))}
@@ -256,6 +278,19 @@ function ExpenseForm({ existing }: { existing?: ExpenseDetail }) {
             </div>
             <p className="text-xs text-ink-muted">{METHODS.find((m) => m.value === s.method)!.hint}</p>
 
+            {s.method === 'items' && <ItemsEditor people={people} value={s.itemized} onChange={(v) => set('itemized', v)} nameOf={nameOf} />}
+            {s.method === 'items' ? (
+              <ul className="divide-y divide-border rounded-control border border-border" aria-label="Each person pays">
+                {people.filter((m) => shareOf.has(m.id)).map((m) => (
+                  <li key={m.id} className="flex items-center gap-3 px-3 py-2.5">
+                    <Avatar name={m.display_name} size="sm" />
+                    <span className="flex-1 truncate text-sm font-medium">{nameOf(m.id)}</span>
+                    <span className="text-sm font-semibold tabular">{formatMinor(shareOf.get(m.id)!)}</span>
+                  </li>
+                ))}
+                {shareOf.size === 0 && <li className="px-3 py-2.5 text-sm text-ink-faint">Add item prices to see who pays what.</li>}
+              </ul>
+            ) : (
             <ul className="divide-y divide-border rounded-control border border-border">
               {people.map((m) => (
                 <li key={m.id} className="flex items-center gap-3 px-3 py-2.5">
@@ -290,6 +325,7 @@ function ExpenseForm({ existing }: { existing?: ExpenseDetail }) {
                 </li>
               ))}
             </ul>
+            )}
             {s.method === 'exact' && total !== null && assigned !== total && (
               <p className="text-sm text-owe">{assigned < total ? `${formatMinor(total - assigned)} left to assign` : `${formatMinor(assigned - total)} over the total`}</p>
             )}

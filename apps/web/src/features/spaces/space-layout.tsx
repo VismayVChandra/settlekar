@@ -68,9 +68,12 @@ export function SpaceLayout({ bare = false }: { bare?: boolean }) {
         </div>
       </div>
 
-      <nav aria-label="Space sections" className="sticky top-14 z-10 -mx-4 mb-5 flex gap-1 border-b border-border bg-bg/90 px-4 backdrop-blur md:top-0">
+      {/* Tabs scroll sideways on narrow phones instead of widening the page. */}
+      <nav aria-label="Space sections" className="sticky top-14 z-10 -mx-4 mb-5 flex items-center gap-1 border-b border-border bg-bg/90 px-4 backdrop-blur md:top-0">
+        <div className="-mb-px flex min-w-0 flex-1 gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {[
           { to: '', label: 'Activity', end: true },
+          ...(detail.space.type === 'trip' ? [{ to: 'trip', label: 'Trip' }] : []),
           { to: 'balances', label: 'Balances' },
           { to: 'members', label: 'Members' },
         ].map((t) => (
@@ -79,15 +82,16 @@ export function SpaceLayout({ bare = false }: { bare?: boolean }) {
             to={t.to}
             end={t.end ?? false}
             className={({ isActive }) =>
-              cn('-mb-px border-b-2 px-3 py-3 text-sm font-semibold transition-colors', isActive ? 'border-accent text-accent' : 'border-transparent text-ink-muted hover:text-ink')
+              cn('shrink-0 whitespace-nowrap border-b-2 px-3 py-3 text-sm font-semibold transition-colors', isActive ? 'border-accent text-accent' : 'border-transparent text-ink-muted hover:text-ink')
             }
           >
             {t.label}
           </NavLink>
         ))}
+        </div>
         {canWrite && (
-          <Button asChild size="sm" className="my-1.5 ml-auto">
-            <Link to="add"><Plus className="size-4" aria-hidden /> <span className="hidden sm:inline">Add expense</span><span className="sm:hidden">Add</span></Link>
+          <Button asChild size="sm" className="my-1.5 shrink-0 px-2.5 sm:px-3">
+            <Link to="add" aria-label="Add expense"><Plus className="size-4" aria-hidden /> <span className="hidden sm:inline">Add expense</span></Link>
           </Button>
         )}
       </nav>

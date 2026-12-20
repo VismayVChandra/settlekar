@@ -8,6 +8,8 @@ import { LoginPage, RegisterPage, ResetPasswordPage, UpdatePasswordPage } from '
 import { UiGallery } from '@/features/dev/ui-gallery';
 import { NotificationsPage } from '@/features/notifications-page';
 import { GoalDetailPage, GoalsHome, NewGoalPage } from '@/features/goals/goals-pages';
+import { SpendWithPurposePage } from '@/features/goals/spend-with-purpose';
+import { AnalyticsPage } from '@/features/money/analytics-page';
 import { AddMoneyPage, MoneyHome, TransactionsPage } from '@/features/money/money-pages';
 import { ComingSoon, NotFound } from '@/features/pages';
 import { BalancesTab } from '@/features/spaces/balances-tab';
@@ -16,6 +18,7 @@ import { ExpenseFormPage } from '@/features/spaces/expense-form';
 import { FeedTab } from '@/features/spaces/feed-tab';
 import { MembersTab } from '@/features/spaces/members-tab';
 import { SpaceLayout } from '@/features/spaces/space-layout';
+import { TripTab } from '@/features/spaces/trip-tab';
 import { JoinPage, NewSpacePage, SpacesHome } from '@/features/spaces/spaces-pages';
 import { SettingsPage } from '@/features/settings/settings-page';
 import { ThemeProvider } from '@/lib/theme';
@@ -46,7 +49,7 @@ const router = createBrowserRouter([
       { path: 'money', element: <MoneyHome /> },
       { path: 'money/transactions', element: <TransactionsPage /> },
       { path: 'money/add', element: <AddMoneyPage /> },
-      { path: 'money/analytics', element: soon('Analytics', 'Phase 5') },
+      { path: 'money/analytics', element: <AnalyticsPage /> },
 
       { path: 'spaces', element: <SpacesHome /> },
       { path: 'spaces/new', element: <NewSpacePage /> },
@@ -55,6 +58,7 @@ const router = createBrowserRouter([
         element: <SpaceLayout />,
         children: [
           { index: true, element: <FeedTab /> },
+          { path: 'trip', element: <TripTab /> },
           { path: 'balances', element: <BalancesTab /> },
           { path: 'settlements', element: <BalancesTab /> },
           { path: 'members', element: <MembersTab /> },
@@ -76,7 +80,7 @@ const router = createBrowserRouter([
       { path: 'goals/new', element: <NewGoalPage /> },
       { path: 'goals/wishlist', element: soon('Wishlist', 'Phase 6') },
       { path: 'goals/challenges', element: soon('Challenges', 'Phase 6') },
-      { path: 'goals/spend-with-purpose', element: soon('Spend With Purpose', 'Phase 5') },
+      { path: 'goals/spend-with-purpose', element: <SpendWithPurposePage /> },
       { path: 'goals/:gid', element: <GoalDetailPage /> },
 
       { path: 'notifications', element: <NotificationsPage /> },

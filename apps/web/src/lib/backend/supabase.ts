@@ -1,6 +1,6 @@
 import { ApiError, decodeMoney } from '@settlekar/api';
 import type { SupabaseClient, User } from '@supabase/supabase-js';
-import type { Backend, Session } from './types';
+import { spendDecisionPayload, type Backend, type Session } from './types';
 
 /**
  * Supabase backend. NOT YET EXERCISED against a real project: it is written to the same
@@ -129,6 +129,9 @@ export function supabaseBackend(sb: SupabaseClient): Backend {
           { onConflict: 'user_id,client_request_id', ignoreDuplicates: true },
         );
         check(r.error);
+      },
+      async spendDecision(v) {
+        check((await sb.rpc('user_spend_decision', { p: spendDecisionPayload(v) })).error);
       },
     },
 

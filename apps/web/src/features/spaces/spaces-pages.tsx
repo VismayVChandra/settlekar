@@ -11,6 +11,7 @@ import { Field, Input } from '@/components/ui/field';
 import { EmptyState, PageHeader, Skeleton } from '@/components/ui/misc';
 import { Balance } from '@/components/ui/money';
 import { FormError } from '@/features/auth/auth-pages';
+import { parseAmount } from '@settlekar/money';
 import { cn } from '@/lib/cn';
 import { errorMessage, useCommand, useRead } from '@/lib/data';
 import { formatWhen, SPACE_TYPE_META } from '@/lib/format';
@@ -104,6 +105,9 @@ export function NewSpacePage() {
   const [type, setType] = useState<SpaceType>('friends');
   const [people, setPeople] = useState<string[]>([]);
   const [person, setPerson] = useState('');
+  const [trip, setTrip] = useState({ destination: '', start: '', end: '', budget: '' });
+  const budget = parseAmount(trip.budget);
+  const badDates = !!trip.start && !!trip.end && trip.end < trip.start;
   const form = useForm({ resolver: zodResolver(newSpaceSchema), defaultValues: { name: '' } });
 
   const addPerson = () => {
@@ -113,7 +117,16 @@ export function NewSpacePage() {
   };
 
   const onSubmit = form.handleSubmit(async (v) => {
-    const id = (await create.mutateAsync({ type, name: v.name, placeholders: people })) as string;
+    if (type === 'trip' && (badDates || (trip.budget && !budget.ok))) return;
+    const tripInput = type === 'trip'
+      ? { trip: {
+          ...(trip.destination.trim() ? { destination: trip.destination.trim() } : {}),
+          ...(trip.start ? { startDate: trip.start } : {}),
+          ...(trip.end ? { endDate: trip.end } : {}),
+          ...(trip.budget && budget.ok ? { budget: budget.value.toString() } : {}),
+        } }
+      : {};
+    const id = (await create.mutateAsync({ type, name: v.name, placeholders: people, ...tripInput })) as string;
     navigate(`/spaces/${id}`, { replace: true });
   });
 
@@ -149,6 +162,18 @@ export function NewSpacePage() {
             <Field label="Name" error={form.formState.errors.name?.message}>
               {(p) => <Input placeholder={type === 'trip' ? 'Goa, Jan 2027' : 'Hostel gang'} {...p} {...form.register('name')} />}
             </Field>
+            {type === 'trip' && (
+              <div className="space-y-4 rounded-card bg-surface-2/60 p-4">
+                <Field label="Where to?">{(p) => <Input {...p} value={trip.destination} onChange={(e) => setTrip({ ...trip, destination: e.target.value })} placeholder="Goa" />}</Field>
+                <div className="grid grid-cols-2 gap-3">
+                  <Field label="From">{(p) => <Input {...p} type="date" value={trip.start} onChange={(e) => setTrip({ ...trip, start: e.target.value })} />}</Field>
+                  <Field label="To" error={badDates ? 'Ends before it starts' : undefined}>{(p) => <Input {...p} type="date" min={trip.start || undefined} value={trip.end} onChange={(e) => setTrip({ ...trip, end: e.target.value })} />}</Field>
+                </div>
+                <Field label="Group budget (optional)" hint="See how much of it you’ve used as you go." error={trip.budget && !budget.ok ? 'Enter an amount like 20000' : undefined}>
+                  {(p) => <Input {...p} inputMode="decimal" value={trip.budget} onChange={(e) => setTrip({ ...trip, budget: e.target.value })} placeholder="₹20,000" className="tabular" />}
+                </Field>
+              </div>
+            )}
             <div>
               <Field label="Add friends by name (optional)" hint="For friends without an account yet. They can claim their name later with an invite.">
                 {(p) => (

@@ -11,6 +11,27 @@ export interface PersonalInput {
   clientRequestId: string;
 }
 
+export interface SpendDecisionInput {
+  clientRequestId: string;
+  amount: bigint;
+  description?: string | null;
+  outcome: 'spent' | 'redirected' | 'partial' | 'skipped';
+  redirected?: bigint;
+  goalId?: string | null;
+  categoryId?: string | null;
+}
+
+/** JSON payload for user_spend_decision; money as strings. */
+export const spendDecisionPayload = (v: SpendDecisionInput) => ({
+  client_request_id: v.clientRequestId,
+  amount_minor: v.amount.toString(),
+  description: v.description ?? null,
+  outcome: v.outcome,
+  redirected_minor: v.redirected !== undefined ? v.redirected.toString() : null,
+  goal_id: v.goalId ?? null,
+  category_id: v.categoryId ?? null,
+});
+
 export interface Session {
   userId: string;
   email: string;
@@ -60,6 +81,8 @@ export interface Backend {
     updateGoal(id: string, v: { name?: string; target?: bigint; deadline?: string | null; status?: 'active' | 'completed' | 'archived' }): Promise<void>;
     /** Positive adds money to the goal, negative withdraws (never below zero: the DB checks). */
     contribute(goalId: string, amount: bigint, clientRequestId: string): Promise<void>;
+    /** Spend With Purpose: the decision, any goal contribution and any expense, in one transaction. */
+    spendDecision(v: SpendDecisionInput): Promise<void>;
   };
 
   /** Fires when data may have changed (another tab, another user, realtime). Treated as a hint. */

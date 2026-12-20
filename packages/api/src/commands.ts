@@ -26,6 +26,7 @@ export interface CommandContext {
 const uuid = z.uuid();
 const paise = z.string().regex(/^\d{1,15}$/, 'Amount must be whole paise').transform((s) => BigInt(s));
 const positivePaise = paise.refine((v) => v > 0n, 'Amount must be greater than zero');
+const signedPaise = z.string().regex(/^-?\d{1,15}$/, 'Amount must be whole paise').transform((s) => BigInt(s)).refine((v) => v !== 0n, 'Amount cannot be zero');
 const weight = z.string().regex(/^\d{1,6}$/).transform((s) => BigInt(s));
 const text = (max: number) => z.string().trim().min(1).max(max);
 const optionalText = (max: number) => z.string().trim().max(max).optional();
@@ -39,7 +40,39 @@ const splitSchema = z.discriminatedUnion('method', [
   z.object({ method: z.literal('exact'), amounts: z.array(z.object({ memberId: uuid, amount: paise })).min(1) }),
   z.object({ method: z.literal('percent'), bps: z.array(z.object({ memberId: uuid, bps: weight })).min(1) }),
   z.object({ method: z.literal('shares'), weights: z.array(z.object({ memberId: uuid, weight })).min(1) }),
+  z.object({
+    method: z.literal('items'),
+    items: z.array(z.object({
+      id: z.string().min(1).max(64),
+      name: text(120),
+      amount: positivePaise,
+      assignees: z.array(z.object({ memberId: uuid, weight })).min(1, 'Pick who had this item'),
+    })).min(1).max(100),
+    // Equal or proportional only for now: custom per-person charge amounts aren't stored, so an
+    // expense using them couldn't be edited faithfully later.
+    charges: z.array(z.object({
+      id: z.string().min(1).max(64),
+      kind: z.enum(['tax', 'tip', 'service', 'delivery', 'discount', 'other']),
+      amount: signedPaise,
+      allocation: z.enum(['equal', 'proportional']),
+    })).max(10).default([]),
+  }),
 ]);
+
+const isoDate = z.iso.date();
+const tripSchema = z.object({
+  destination: optionalText(120),
+  startDate: isoDate.optional(),
+  endDate: isoDate.optional(),
+  budget: paise.optional(),
+}).refine((t) => !t.startDate || !t.endDate || t.endDate >= t.startDate, { message: 'The trip can’t end before it starts', path: ['endDate'] });
+
+const tripPayload = (t: z.output<typeof tripSchema>) => ({
+  ...(t.destination !== undefined ? { destination: t.destination || null } : {}),
+  ...(t.startDate !== undefined ? { start_date: t.startDate } : {}),
+  ...(t.endDate !== undefined ? { end_date: t.endDate } : {}),
+  ...(t.budget !== undefined ? { budget_minor: t.budget.toString() } : {}),
+});
 
 const expenseFields = {
   title: text(120),
@@ -61,8 +94,9 @@ export const schemas = {
     description: optionalText(500),
     currency: z.string().regex(/^[A-Z]{3}$/).default('INR'),
     placeholders: z.array(text(60)).max(30).default([]),
+    trip: tripSchema.optional(),
   }),
-  updateSpace: z.object({ spaceId: uuid, name: text(80).optional(), description: optionalText(500) }),
+  updateSpace: z.object({ spaceId: uuid, name: text(80).optional(), description: optionalText(500), trip: tripSchema.optional() }),
   addPlaceholder: z.object({ spaceId: uuid, displayName: text(60) }),
   createInvitation: z.object({
     spaceId: uuid,
@@ -111,7 +145,19 @@ function expensePayload(v: ExpenseFields) {
   });
   if (!built.ok) throw new ApiError('split_invalid', 400, built.errors[0]?.message ?? 'Split is invalid', built.errors);
   const s = (x: bigint) => x.toString();
+  const items = v.split.method === 'items'
+    ? {
+        items: v.split.items.map((it, position) => ({
+          name: it.name,
+          amount_minor: s(it.amount),
+          position,
+          assignees: it.assignees.map((a) => ({ member_id: a.memberId, weight: Number(a.weight) })),
+        })),
+        charges: v.split.charges.map((c) => ({ kind: c.kind, amount_minor: s(c.amount), allocation: c.allocation })),
+      }
+    : {};
   return {
+    ...items,
     title: v.title,
     description: v.description ?? null,
     category: v.category,
@@ -138,10 +184,21 @@ const handlers: Handlers = {
   createSpace: (v, { actor, rpc }) =>
     rpc('rpc_create_space', {
       p_actor: actor,
-      p: { type: v.type, name: v.name, description: v.description ?? null, base_currency: v.currency, placeholders: v.placeholders },
+      p: {
+        type: v.type, name: v.name, description: v.description ?? null, base_currency: v.currency, placeholders: v.placeholders,
+        ...(v.trip ? { trip: tripPayload(v.trip) } : {}),
+      },
     }),
   updateSpace: (v, { actor, rpc }) =>
-    rpc('rpc_update_space', { p_actor: actor, p_space: v.spaceId, p: { ...(v.name ? { name: v.name } : {}), ...(v.description !== undefined ? { description: v.description } : {}) } }),
+    rpc('rpc_update_space', {
+      p_actor: actor,
+      p_space: v.spaceId,
+      p: {
+        ...(v.name ? { name: v.name } : {}),
+        ...(v.description !== undefined ? { description: v.description } : {}),
+        ...(v.trip ? { trip: tripPayload(v.trip) } : {}),
+      },
+    }),
   addPlaceholder: (v, { actor, rpc }) => rpc('rpc_add_placeholder', { p_actor: actor, p_space: v.spaceId, p_display_name: v.displayName }),
   createInvitation: (v, { actor, rpc }) =>
     rpc('rpc_create_invitation', {

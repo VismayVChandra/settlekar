@@ -1,4 +1,4 @@
-import { ArrowDownToLine, PiggyBank, Receipt, Users, type LucideIcon } from 'lucide-react';
+import { ArrowDownToLine, Hourglass, PiggyBank, Receipt, Users, type LucideIcon } from 'lucide-react';
 import { useNavigate } from 'react-router';
 import { Sheet } from '@/components/ui/sheet';
 
@@ -7,6 +7,7 @@ const ACTIONS: { label: string; hint: string; icon: LucideIcon; to: string }[] =
   { label: 'Personal expense', hint: 'Something only you paid for', icon: Receipt, to: '/money/add?type=expense' },
   { label: 'Income', hint: 'Allowance, salary, a gift', icon: ArrowDownToLine, to: '/money/add?type=income' },
   { label: 'Save to a goal', hint: 'Put money aside', icon: PiggyBank, to: '/goals' },
+  { label: 'Before you spend', hint: 'A quick pause before a buy', icon: Hourglass, to: '/goals/spend-with-purpose' },
 ];
 
 /** The centre "+" button. Context-aware choice comes in Phase 3 once spaces have data. */

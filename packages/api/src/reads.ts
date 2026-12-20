@@ -105,6 +105,8 @@ export type FeedItem = ExpenseCard | SettlementCard;
 export interface ExpenseDetail extends ExpenseCard {
   space_id: string;
   client_request_id: string;
+  items: { id: string; name: string; amount_minor: bigint; position: number; assignees: { member_id: string; weight: number }[] }[];
+  charges: { id: string; kind: 'tax' | 'tip' | 'service' | 'delivery' | 'discount' | 'other'; amount_minor: bigint; allocation: 'equal' | 'proportional' | 'custom' }[];
   revisions: { revision: number; reason: string | null; changed_at: string; changed_by: string | null; title: string; amount_minor: bigint; status: string }[];
   comments: { id: string; member_id: string; body: string; created_at: string }[];
   flags: { id: string; raised_by: string; reason: string; status: string; created_at: string }[];
@@ -202,6 +204,32 @@ export interface GoalDetail extends Goal {
   contributions: { id: string; amount_minor: bigint; source: string; occurred_at: string }[];
 }
 
+// ---- Phase 5 --------------------------------------------------------------------------------
+
+export interface TripSummary {
+  trip: { destination: string | null; start_date: string | null; end_date: string | null; budget_minor: bigint | null } | null;
+  total_minor: bigint;
+  expense_count: number;
+  by_category: { key: string; amount_minor: bigint }[];
+  by_day: { day: string; amount_minor: bigint }[];
+  by_member: { member_id: string; paid_minor: bigint; share_minor: bigint }[];
+}
+
+export type DecisionOutcome = 'spent' | 'redirected' | 'partial' | 'skipped';
+
+export interface SpendDecisions {
+  redirected_minor: bigint;
+  skipped_minor: bigint;
+  count: number;
+  recent: { id: string; amount_minor: bigint; description: string | null; outcome: DecisionOutcome; redirected_minor: bigint; goal_name: string | null; created_at: string }[];
+}
+
+export interface MonthlyPoint {
+  month: string; // YYYY-MM
+  income_minor: bigint;
+  spending_minor: bigint;
+}
+
 /** Read function name → [argument names in order, result type]. */
 export interface Reads {
   api_me: { args: Record<string, never>; result: Me | null };
@@ -217,5 +245,8 @@ export interface Reads {
   api_personal_categories: { args: Record<string, never>; result: PersonalCategory[] };
   api_goals: { args: Record<string, never>; result: Goal[] };
   api_goal: { args: { p_goal: string }; result: GoalDetail | null };
+  api_trip_summary: { args: { p_space: string; p_tz: string }; result: TripSummary | null };
+  api_spend_decisions: { args: { p_limit?: number }; result: SpendDecisions };
+  api_money_monthly: { args: { p_months: number; p_tz: string }; result: MonthlyPoint[] };
 }
 export type ReadName = keyof Reads;

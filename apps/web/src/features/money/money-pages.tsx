@@ -127,7 +127,7 @@ function CategoryBreakdown({ items, total, month }: { items: { key: string; amou
   const max = items.reduce((a, i) => (i.amount_minor > a ? i.amount_minor : a), 1n);
   return (
     <Card className="mt-4">
-      <CardHeader title={`Where it went in ${month}`} />
+      <CardHeader title={`Where it went in ${month}`} action={<Link to="/money/analytics" className="text-sm font-semibold text-accent hover:underline">Trends</Link>} />
       <ul className="space-y-3 p-4" aria-label="Spending by category">
         {items.map((i) => {
           const meta = CATEGORY_META[i.key];
@@ -141,7 +141,7 @@ function CategoryBreakdown({ items, total, month }: { items: { key: string; amou
                 <span className="tabular text-ink-muted"><Money minor={i.amount_minor} className="font-semibold text-ink" /> · {pct}%</span>
               </div>
               <div className="h-2 overflow-hidden rounded-full bg-surface-2" aria-hidden>
-                <div className="h-full rounded-full bg-accent" style={{ width: `${Number((i.amount_minor * 100n) / max)}%` }} />
+                <div className="h-full rounded-full bg-chart-1" style={{ width: `${Number((i.amount_minor * 100n) / max)}%` }} />
               </div>
             </li>
           );

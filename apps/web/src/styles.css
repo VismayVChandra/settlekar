@@ -32,6 +32,10 @@
   --danger: #b42318;
   --danger-soft: #fdecea;
 
+  /* Chart marks: validated with the dataviz validator (chroma, lightness, 3:1 vs surface). */
+  --chart-1: #0d9488;
+  --chart-grid: #ece9e2;
+
   --focus: #0f766e;
   --shadow-card: 0 1px 2px rgb(28 27 25 / 0.04), 0 2px 8px rgb(28 27 25 / 0.04);
   --shadow-pop: 0 8px 30px rgb(28 27 25 / 0.12);
@@ -59,6 +63,9 @@
   --danger: #f07a6e;
   --danger-soft: #331715;
 
+  --chart-1: #2bb3a3;
+  --chart-grid: #262b30;
+
   --focus: #2bb3a3;
   --shadow-card: 0 1px 2px rgb(0 0 0 / 0.3);
   --shadow-pop: 0 8px 30px rgb(0 0 0 / 0.5);
@@ -84,6 +91,8 @@
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
   --color-focus: var(--focus);
+  --color-chart-1: var(--chart-1);
+  --color-chart-grid: var(--chart-grid);
 
   --font-sans: 'Plus Jakarta Sans Variable', ui-sans-serif, system-ui, sans-serif;
 
